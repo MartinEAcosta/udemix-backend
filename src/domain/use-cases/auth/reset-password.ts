@@ -23,16 +23,17 @@ export class ResetPassword implements ResetPasswordUseCase {
         const { email , jti } = payload;
         if( !email || !jti ) throw CustomError.unauthorized('El token no es valido o ya fue utilizado.');
 
-        const singleUseToken = await this.singleUseTokenRepository.findValidByJti( jti , 'password_reset' );
-        if( !singleUseToken ) throw CustomError.unauthorized('El token no es valido o ya fue utilizado.');
+        // Se reclama (borra) el token antes de escribir: así dos requests concurrentes con el mismo
+        // link no pueden pasar ambas. Si la escritura falla después, el token queda quemado y el
+        // usuario pide otro link (decisión deliberada, sin transacción).
+        const claimedToken = await this.singleUseTokenRepository.claim( jti , 'password_reset' );
+        if( !claimedToken ) throw CustomError.unauthorized('El token no es valido o ya fue utilizado.');
 
         const user = await this.authRepository.findUserByEmail( email );
         if( !user ) throw CustomError.notFound('No se ha encontrado un usuario vinculado a ese email.');
 
         const hashedPassword = await this.encrypter.hash( resetPasswordDto.password );
         await this.authRepository.updateUserPassword( user.id , hashedPassword );
-
-        await this.singleUseTokenRepository.consume( singleUseToken.id );
 
         return true;
     }
