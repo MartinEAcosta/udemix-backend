@@ -119,7 +119,7 @@ export class AuthController {
     public singleTokenUseIsValid = ( req : Request , res : Response ) => {
         if( typeof req.params.token !== 'string' || !req.params.token ) return HandlerResponses.handleError( CustomError.badRequest('Es necesario un token para chequear su validez.') , res );
         const { token } = req.params;
-        console.log(token);
+
         new SingleTokenUseIsValid( this.tokenManager , this.singleUseTokenRepository )
             .execute( token , 'password_reset' )
             .then( valid => HandlerResponses.handleSuccess( res , { valid } , 200 ) )

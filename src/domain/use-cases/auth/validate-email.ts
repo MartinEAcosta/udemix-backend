@@ -32,14 +32,17 @@ export class ValidateEmail implements ValidateEmailUseCase {
         const user = await this.authRepository.findUserByEmail( email );
         if( !user ) throw CustomError.badRequest('No se ha encontrado un usuario vinculado a ese email.');
 
+        // La guarda va antes del claim para no consumir el token si el usuario ya está verificado (spec 07).
         if( user.isEmailVerified ) throw CustomError.badRequest('El email del usuario ya se encuentra verificado.');
+
+        // Reclamo atómico antes de escribir: si otra request ya lo reclamó entre el lookup y acá, esta pierde.
+        const claimedToken = await this.singleUseTokenRepository.claim( jti , 'email_verification' );
+        if( !claimedToken ) throw CustomError.unauthorized('El token no es valido o ya fue utilizado.');
 
         const updatedUser = await this.authRepository.updateUser(
             UpdateUserDto.markEmailVerified( user.id , true )
         );
         if( !updatedUser ) throw CustomError.internalServer('Hubo un error inesperado al actualizar el usuario');
-
-        await this.singleUseTokenRepository.consume( singleUseToken.id );
 
         return true;
     }

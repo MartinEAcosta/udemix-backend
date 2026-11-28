@@ -19,10 +19,13 @@ export class SingleUseTokenDatasourceImpl implements SingleUseTokenDatasource {
         return SingleUseTokenMapper.fromSingleUseTokenResponseDto( token );
     }
 
-    async consume( id : string ) : Promise<boolean> {
-        const hasDeleted = await SingleUseTokenModel.findByIdAndDelete( id );
+    // findOneAndDelete es atómico en Mongo: si dos requests reclaman el mismo jti a la vez,
+    // solo una recibe el documento y la otra recibe null.
+    async claim( jti : string , purpose : SingleUseTokenPurpose ) : Promise<SingleUseTokenResponseDto | null> {
+        const token = await SingleUseTokenModel.findOneAndDelete({ jti , purpose });
+        if( !token ) return null;
 
-        return hasDeleted ? true : false;
+        return SingleUseTokenMapper.fromSingleUseTokenResponseDto( token );
     }
 
 }

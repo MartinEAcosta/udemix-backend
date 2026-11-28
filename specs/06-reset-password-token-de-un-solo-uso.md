@@ -113,3 +113,8 @@ El payload del JWT que firma `ForgotPassword` pasa de `{ email, duration }` a `{
 - Aplicar el mecanismo a `validate-email` (ver SPEC 07).
 
 Cada uno de estos, si hace falta, va en su propio spec.
+
+## Addendum (post-implementación)
+
+- **Claim atómico en lugar de find → write → consume.** El flujo original permitía que dos requests concurrentes con el mismo link pasaran ambas el `findValidByJti` antes de que alguna borrara la fila. `consume(id)` se reemplazó por `claim(jti, purpose)` (`findOneAndDelete` atómico), que se ejecuta **antes** de escribir la password. Sin transacción, a propósito: si la escritura falla después del claim, el token queda quemado y el usuario pide otro link. Aplica igual a `ValidateEmail` (spec 07), que conserva la guarda de `isEmailVerified` antes del claim.
+- **`GET /api/auth/reset-password/:token/status`** (sin JWT, caso de uso `SingleTokenUseIsValid`): chequeo de solo lectura para que el frontend muestre "link vencido" antes de pedir la nueva password. No consume el token, siempre responde 200 `{ valid }` y solo cubre `password_reset`. No se loguea el token.

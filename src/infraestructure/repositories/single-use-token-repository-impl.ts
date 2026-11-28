@@ -30,11 +30,11 @@ export class SingleUseTokenRepositoryImpl implements SingleUseTokenRepository {
         }
     }
 
-    async consume( id : string ) : Promise<boolean> {
+    async claim( jti : string , purpose : SingleUseTokenPurpose ) : Promise<SingleUseTokenEntity | null> {
         try{
-            const hasConsumed = await this.singleUseTokenDatasource.consume( id );
+            const token = await this.singleUseTokenDatasource.claim( jti , purpose );
 
-            return hasConsumed;
+            return token ? SingleUseTokenEntity.fromObject( token ) : null;
         }
         catch( error ){
             throw error;
