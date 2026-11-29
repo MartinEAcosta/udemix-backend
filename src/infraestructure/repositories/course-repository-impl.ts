@@ -49,6 +49,15 @@ export class CourseRepositoryImpl implements CourseRepository{
         }
     }
 
+    async findCourseIdsByOwnerId( id_owner : string ) : Promise<string[]> {
+        try{
+            return await this.courseDatasource.findCourseIdsByOwnerId( id_owner );
+        }
+        catch( error ){
+            throw error;
+        }
+    }
+
     async findCourseWithOwnerById( id: string ) : Promise<CourseEntity | null> {
         try{
             const course = await this.courseDatasource.findCourseWithOwnerById(id);

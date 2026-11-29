@@ -47,9 +47,9 @@ export class LessonRepositoryImpl implements LessonRepository {
         }
     }
     
-    async deleteLesson( id : string ) : Promise<boolean> {
+    async deleteLesson( id : string , ts ?: TransactionSession ) : Promise<boolean> {
         try{
-            const hasDeleted = await this.lessonDatasource.deleteLesson( id );
+            const hasDeleted = await this.lessonDatasource.deleteLesson( id , ts );
             
             return hasDeleted;
         }

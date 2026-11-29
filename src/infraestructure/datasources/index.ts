@@ -8,3 +8,4 @@ export * from './module-datasource-impl';
 export * from './order-datasource-impl';
 export * from './payment-datasource-impl';
 export * from './single-use-token-datasource-impl';
+export * from './lesson-comment-datasource-impl';
