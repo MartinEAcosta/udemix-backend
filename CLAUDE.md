@@ -39,7 +39,8 @@ src/
     repository/       # abstract classes (not interfaces) — the contracts controllers/use-cases depend on
     datasources/       # abstract classes — contracts implemented by infraestructure/datasources
     use-cases/<feature>/   # one class per use case, `execute()` method, injected with repositories via constructor
-                           # features: auth, category, course, enrollment, file, lesson, module, order, payment
+                           # features: auth, category, course, enrollment, file, lesson, lesson-comment, module, order, payment
+    policies/          # domain rules that need repositories, injected via constructor (LessonAccessPolicy)
     services/          # abstract service contracts (Encrypter, TokenManager, FileStorage, MailerService,
                        # SocialAuthProvider, PaymentService, UnitOfWork)
     errors/custom-error.ts   # CustomError — static factories (badRequest/unauthorized/forbidden/notFound/internalServer), the only error type controllers translate to HTTP
@@ -53,7 +54,7 @@ src/
     mappers/            # raw Mongo doc -> domain entity mapping; also domain DTO <-> third-party SDK types (see order.mapper.ts)
 
   data/
-    mongo/models/       # Mongoose schemas/models: category, course, enrollment, file, lesson, module, payment,
+    mongo/models/       # Mongoose schemas/models: category, course, enrollment, file, lesson, lesson-comment, module, payment,
                         # single-use-token, user
     mongo/seed.ts       # `npm run seed` — populates categories, users, courses, modules, lessons, enrollments, payments
     init.ts             # MongoDatabase.connect() (mongoose connection)
@@ -79,7 +80,7 @@ src/
   app.ts                  # entrypoint: connects to Mongo with retry (5 attempts, 2s backoff), then starts Server with AppRoutes.routes
 ```
 
-Routers mounted in `src/presentation/routes.ts`: `/api/auth`, `/api/categories`, `/api/courses`, `/api/enrollments`, `/api/file`, `/api/lessons`, `/api/modules`, `/api/payments`, `/api/orders`.
+Routers mounted in `src/presentation/routes.ts`: `/api/auth`, `/api/categories`, `/api/courses`, `/api/enrollments`, `/api/file`, `/api/lessons`, `/api/modules`, `/api/payments`, `/api/orders`, `/api/comments`.
 
 ### Adding a new feature end-to-end
 
@@ -169,12 +170,22 @@ Anti-hijacking on social login: `SocialLoginWithGoogle` reuses a matching email 
 
 Multi-step domain operations that must be atomic (e.g. enrolling a user, marking a lesson complete) take a `UnitOfWork` dependency and run through `unitOfWork.startTransaction(async (ts) => { ... })`, which wraps a Mongoose `ClientSession` (commit/abort handled in `MongooseUnitOfWork`).
 
+### Lesson comments (Q&A)
+
+`/api/comments` (all JWT, spec 09). `LessonComment` is a one-level thread: a root question (`id_parent: null`) plus replies; replying to a reply is a 400. `id_course` is copied from the lesson on create, and `is_course_owner` is stamped server-side (true for the course owner even if they are admin; a `teacher` enrolled in someone else's course is false). There is no comment-specific role: user roles are only `USER_ROLES`/`UserRole` (`student | teacher | admin`) in `domain/entities/user.entity.ts`, which `user.model` imports — do not redeclare them. Only `content` is ever read from `req.body`.
+
+- Access: `LessonAccessPolicy.assertCanParticipate` (`domain/policies/`) mirrors `FindLessonById` (owner, admin or enrolled) but returns 403, not 401. It is built in `dependency-container.ts` and injected via constructor — use-cases never instantiate other use-cases. Any user who can see the lesson can ask or reply. Edit = author only. Delete = author, course owner or admin.
+- Soft delete (`deleted_at`). The mapper never exposes a deleted comment's content/author: deleted replies and deleted questions with no live replies are filtered out of listings; a deleted question with replies is returned as `is_deleted: true`, `content`/`author` null and `is_course_owner` false.
+- `replies_count` / `has_owner_reply` on roots are **recomputed** by `syncThreadStats` (not `$inc`) inside the same `UnitOfWork` transaction as the reply create / soft delete.
+- `GET /teacher/pending` is the teacher inbox (live roots without an owner reply in courses they own, via `CourseRepository.findCourseIdsByOwnerId`). No email notifications by design.
+- `DeleteLesson` hard-deletes the lesson's comments in the same transaction.
+
 ## Specs
 
-`specs/*.md` holds versioned work specs, numbered `01`..`08` (upload folder names, seed, `spots_remaining`, Google-user password login, anti-hijacking social-login merge, single-use reset-password token, single-use email-validation token, Course filters/pagination refactor). Workflow is spec -> branch (`spec-NN-<slug>`) -> PR. Check `specs/` before starting a numbered feature, and add the next-numbered spec before building one.
+`specs/*.md` holds versioned work specs, numbered `01`..`09` (upload folder names, seed, `spots_remaining`, Google-user password login, anti-hijacking social-login merge, single-use reset-password token, single-use email-validation token, Course filters/pagination refactor, lesson comments). Workflow is spec -> branch (`spec-NN-<slug>`) -> PR. Check `specs/` before starting a numbered feature, and add the next-numbered spec before building one.
 
 ## Testing
 
 Tests live under `tests/`, mirroring `src/` structure (`tests/domain/...`, `tests/infraestructure/...`, `tests/presentation/...`). Jest uses `ts-jest` preset, `jest-environment-node`, coverage collection on by default. No path alias config — imports in tests use relative paths into `src/`.
 
-Coverage is partial, not mirrored: only `auth` (datasource, datasource-impl, repository, register-user, user entity, auth-controller), `envs`, `server`, `init`, `user.model`, and the course listing pieces (`CourseFilterDto`, `PaginationDto`, `buildCourseQuery`, `buildPaginationResponse`, all DB-free) are covered. The single-use-token redeem use-cases (`ResetPassword`, `ValidateEmail`, `SingleTokenUseIsValid`) have mocked unit tests in `tests/domain/auth/`. There are no tests for payment, order, course, lesson, module, category, enrollment, or file.
+Coverage is partial, not mirrored: only `auth` (datasource, datasource-impl, repository, register-user, user entity, auth-controller), `envs`, `server`, `init`, `user.model`, and the course listing pieces (`CourseFilterDto`, `PaginationDto`, `buildCourseQuery`, `buildPaginationResponse`, all DB-free) are covered. The single-use-token redeem use-cases (`ResetPassword`, `ValidateEmail`, `SingleTokenUseIsValid`) have mocked unit tests in `tests/domain/auth/`. Lesson comments have mocked use-case + DTO tests in `tests/domain/lesson-comment/` and a mapper test in `tests/infraestructure/lesson-comment/` (the datasource queries are not covered). There are no tests for payment, order, course, lesson, module, category, enrollment, or file.

@@ -18,6 +18,7 @@ import { UnitOfWork } from "../../domain/services/UnitOfWork";
 import { FindNextLessonForEnrollment } from "../../domain/use-cases/enrollment/find-next-lesson-for-enrollment";
 import { EnrollmentRepository } from "../../domain/repository";
 import { FindLessonPopulatedById } from "../../domain/use-cases/lesson/find-lesson-populated-by-id";
+import { LessonCommentRepository } from "../../domain/repository/lesson-comment-repository";
 
 
 export class LessonController {
@@ -28,6 +29,7 @@ export class LessonController {
         private readonly courseRepository : CourseRepository,
         private readonly enrollmentRepository : EnrollmentRepository,
         private readonly unitOfWork       : UnitOfWork,
+        private readonly lessonCommentRepository : LessonCommentRepository,
     ) { }
 
     public createLesson = ( req : AuthenticatedRequest , res : Response ) => {
@@ -69,7 +71,7 @@ export class LessonController {
         }
         const { id } = req.params;
 
-        new DeleteLesson( this.lessonRepository , this.courseRepository )
+        new DeleteLesson( this.lessonRepository , this.courseRepository , this.lessonCommentRepository , this.unitOfWork )
             .execute( id , user.id )
             .then( success => HandlerResponses.handleSuccess( res , success , 200 ))
             .catch( error => { console.log(error); return HandlerResponses.handleError( error , res )});

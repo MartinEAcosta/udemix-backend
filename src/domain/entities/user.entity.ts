@@ -1,3 +1,6 @@
+/** Única definición de los roles de usuario. `user.model` y las reglas de acceso la importan de acá. */
+export const USER_ROLES = [ 'student' , 'teacher' , 'admin' ] as const;
+export type UserRole = typeof USER_ROLES[number];
 
 export interface UserEntityOptions {
     id : string,
@@ -5,7 +8,7 @@ export interface UserEntityOptions {
     last_name : string,
     email : string,
     isEmailVerified : boolean,
-    role : string;
+    role : UserRole;
     password ?: string | null,
     balance ?: number,
     id_file ?: string,
@@ -18,7 +21,7 @@ export class UserEntity {
     public last_name : string;
     public email : string;
     public isEmailVerified : boolean;
-    public role : string;
+    public role : UserRole;
     public password : string | null;
     public balance : number;
     public id_file : string;

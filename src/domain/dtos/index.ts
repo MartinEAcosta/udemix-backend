@@ -48,3 +48,9 @@ export * from './teacher-request/create-teacher-request.dto';
 export * from './teacher-request/review-teacher-request.dto';
 export * from './teacher-request/teacher-request-filter.dto';
 export * from './teacher-request/teacher-request.response';
+
+// LESSON COMMENT
+export * from './lesson-comment/create-comment.dto';
+export * from './lesson-comment/lesson-comment-filter.dto';
+export * from './lesson-comment/lesson-comment.response.dto';
+export * from './lesson-comment/update-comment.dto';

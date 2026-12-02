@@ -10,7 +10,7 @@ export abstract class LessonDatasource {
     abstract createLesson( lessonRequestDto : CreateLessonDto , ts ?: TransactionSession ) : Promise<LessonResponseDto>;
     abstract updateLesson( lessonRequestDto : UpdateLessonDto ) : Promise<LessonResponseDto>;
     abstract setLessonFile( fileDto : SetLessonFileDto ) : Promise<LessonResponseDto>;
-    abstract deleteLesson( id : string ) : Promise<boolean>;
+    abstract deleteLesson( id : string , ts ?: TransactionSession ) : Promise<boolean>;
     abstract findAllLessonsByCourseId( id_course : string ) : Promise<LessonResponseDto[]>;
     abstract findAllLessonsPopulatedByCourseId( id_course : string ) : Promise<LessonResponsePopulateDto[]>;
     abstract findLessonById( id : string ) : Promise<LessonResponseDto | null>;

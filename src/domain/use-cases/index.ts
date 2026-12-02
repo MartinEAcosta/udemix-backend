@@ -62,3 +62,12 @@ export * from './payment/calculate-total';
 export * from './payment/find-identification-types';
 export * from './payment/find-payments-methods';
 export * from './payment/fulfill-payment';
+
+// LESSON COMMENT
+export * from './lesson-comment/create-question';
+export * from './lesson-comment/delete-comment';
+export * from './lesson-comment/find-comment-replies';
+export * from './lesson-comment/find-lesson-questions';
+export * from './lesson-comment/find-pending-questions';
+export * from './lesson-comment/reply-to-comment';
+export * from './lesson-comment/update-comment';

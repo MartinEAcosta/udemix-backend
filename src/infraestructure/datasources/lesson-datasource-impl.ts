@@ -49,8 +49,8 @@ export class LessonDatasourceImpl implements LessonDatasource {
         return LessonMapper.fromLessonResponseDto( lessonUpdated );
     }
 
-    async deleteLesson( id : string ) : Promise<boolean> {
-        const lessonDeleted = await LessonModel.findByIdAndDelete( { _id : id } );
+    async deleteLesson( id : string , ts ?: TransactionSession ) : Promise<boolean> {
+        const lessonDeleted = await LessonModel.findByIdAndDelete( { _id : id } , { session : ts?.getSession() } );
 
         return lessonDeleted ? true : false;
     }

@@ -8,3 +8,4 @@ export * from './module-repository';
 export * from './order-repository';
 export * from './payment-repository';
 export * from './single-use-token-repository';
+export * from './lesson-comment-repository';

@@ -59,6 +59,12 @@ export class CourseDatasourceImpl implements CourseDatasource {
         return CourseMapper.fromCourseResponseDto( course );
     }
 
+    async findCourseIdsByOwnerId( id_owner : string ) : Promise<string[]> {
+        const ids = await CourseModel.find({ id_owner }).distinct( '_id' );
+
+        return ids.map( id => id.toString() );
+    }
+
     async findCourseWithOwnerById( id : string ) : Promise<CourseWithOwnerResponseDto | null> {
         // $match no castea el id como lo hace findById, y new Types.ObjectId() tira con un
         // string inválido: se trata como "no encontrado" en vez de dejar escapar un CastError.
