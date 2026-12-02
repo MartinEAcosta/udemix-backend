@@ -11,7 +11,7 @@ describe('CreateCommentDto' , () => {
     test('trims the content and keeps only content and target_id' , () => {
         const [ error , dto ] = CreateCommentDto.create({
             target_id : VALID_ID, content : '  ¿Cómo instalo node?  ',
-            id_author : 'otro', author_role : 'instructor', id_course : VALID_ID,
+            id_author : 'otro', is_course_owner : true, id_course : VALID_ID,
         });
 
         expect( error ).toBeUndefined();

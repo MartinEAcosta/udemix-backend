@@ -1,4 +1,5 @@
 import mongoose, { Schema, Types } from 'mongoose';
+import { USER_ROLES, UserRole } from '../../../domain/entities/user.entity';
 
 export interface IUserModel {
   _id             : Types.ObjectId; // Podría venir de la DB
@@ -6,7 +7,7 @@ export interface IUserModel {
   last_name       : string;
   email           : string;
   isEmailVerified : boolean;
-  role            : string;
+  role            : UserRole;
   password        ?: string | null;
   balance         : number;
   id_file         ?: Types.ObjectId | null;
@@ -45,7 +46,7 @@ const userSchema = new mongoose.Schema({
 
     role : {
         type : String,
-        enum : ['student' , 'teacher' , 'admin' ],
+        enum : USER_ROLES,
         default : 'student'
     },
 

@@ -1,44 +1,38 @@
 import { CreateCommentDto } from "../../dtos/lesson-comment/create-comment.dto";
 import { LessonCommentResponseDto } from "../../dtos/lesson-comment/lesson-comment.response.dto";
 import { CustomError } from "../../errors/custom-error";
-import { CourseRepository } from "../../repository/course-repository";
-import { EnrollmentRepository } from "../../repository/enrollment-repository";
+import { Actor, LessonAccessPolicy } from "../../policies/lesson-access-policy";
 import { LessonCommentRepository } from "../../repository/lesson-comment-repository";
-import { LessonRepository } from "../../repository/lesson-repository";
 import { UnitOfWork } from "../../services/UnitOfWork";
-import { CommentActor, ResolveLessonAccess } from "./resolve-lesson-access";
 
 /**
  * Responde una pregunta. `createCommentDto.target_id` es el id de la pregunta raíz.
- * Pueden responder todos los que ven la lección; la respuesta del owner queda como `instructor`.
+ * Pueden responder todos los que ven la lección; la respuesta del owner del curso queda con `is_course_owner: true`.
  */
 export class ReplyToComment {
 
     constructor(
         private readonly lessonCommentRepository : LessonCommentRepository,
-        private readonly lessonRepository        : LessonRepository,
-        private readonly courseRepository        : CourseRepository,
-        private readonly enrollmentRepository    : EnrollmentRepository,
+        private readonly lessonAccessPolicy      : LessonAccessPolicy,
         private readonly unitOfWork              : UnitOfWork,
     ) { }
 
-    async execute( createCommentDto : CreateCommentDto , actor : CommentActor ) : Promise<LessonCommentResponseDto> {
+    async execute( createCommentDto : CreateCommentDto , actor : Actor ) : Promise<LessonCommentResponseDto> {
         const parent = await this.lessonCommentRepository.findCommentById( createCommentDto.target_id );
         if( !parent ) throw CustomError.notFound( 'El comentario que intentas responder no existe.' );
         if( !parent.isRoot ) throw CustomError.badRequest( 'No se puede responder a una respuesta.' );
         if( parent.isDeleted ) throw CustomError.badRequest( 'No se puede responder a un comentario eliminado.' );
 
-        const { role } = await new ResolveLessonAccess( this.lessonRepository , this.courseRepository , this.enrollmentRepository )
-                                .execute( parent.id_lesson , actor );
+        const { is_course_owner } = await this.lessonAccessPolicy.assertCanParticipate( parent.id_lesson , actor );
 
         const created = await this.unitOfWork.startTransaction( async ( ts ) => {
             const reply = await this.lessonCommentRepository.createComment({
-                id_lesson   : parent.id_lesson,
-                id_course   : parent.id_course,
-                id_author   : actor.id,
-                id_parent   : parent.id,
-                author_role : role,
-                content     : createCommentDto.content,
+                id_lesson : parent.id_lesson,
+                id_course : parent.id_course,
+                id_author : actor.id,
+                id_parent : parent.id,
+                is_course_owner,
+                content   : createCommentDto.content,
             } , ts );
 
             await this.lessonCommentRepository.syncThreadStats( parent.id , ts );

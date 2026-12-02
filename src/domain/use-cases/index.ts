@@ -70,5 +70,4 @@ export * from './lesson-comment/find-comment-replies';
 export * from './lesson-comment/find-lesson-questions';
 export * from './lesson-comment/find-pending-questions';
 export * from './lesson-comment/reply-to-comment';
-export * from './lesson-comment/resolve-lesson-access';
 export * from './lesson-comment/update-comment';

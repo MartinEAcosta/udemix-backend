@@ -7,12 +7,12 @@ const doc = ( overrides : Partial<ILessonCommentPopulateModel> = {} ) : ILessonC
     _id                  : new Types.ObjectId(),
     id_lesson            : new Types.ObjectId(),
     id_course            : new Types.ObjectId(),
-    id_author            : { _id : new Types.ObjectId() , first_name : 'Ana' , last_name : 'Pérez' , avatar_url : null },
+    id_author            : { _id : new Types.ObjectId() , first_name : 'Ana' , last_name : 'Pérez' , avatar_url : null , role : 'student' },
     id_parent            : null,
-    author_role          : 'student',
+    is_course_owner      : true,
     content              : 'texto original',
     replies_count        : 2,
-    has_instructor_reply : true,
+    has_owner_reply : true,
     edited_at            : new Date( '2026-01-02' ),
     deleted_at           : null,
     created_at           : new Date( '2026-01-01' ),
@@ -27,22 +27,22 @@ describe('LessonCommentMapper.fromLessonCommentResponse' , () => {
         const result = LessonCommentMapper.fromLessonCommentResponse( source );
 
         expect( result ).toMatchObject({
-            id          : source._id.toString(),
-            is_deleted  : false,
-            content     : 'texto original',
-            author_role : 'student',
-            author      : { first_name : 'Ana' , last_name : 'Pérez' , avatar_url : null },
-            replies_count : 2,
+            id              : source._id.toString(),
+            is_deleted      : false,
+            content         : 'texto original',
+            is_course_owner : true,
+            author          : { first_name : 'Ana' , last_name : 'Pérez' , avatar_url : null , role : 'student' },
+            replies_count   : 2,
         });
     });
 
-    test('hides content, author and role of a deleted comment' , () => {
+    test('hides content, author and ownership of a deleted comment' , () => {
         const result = LessonCommentMapper.fromLessonCommentResponse( doc({ deleted_at : new Date() }) );
 
         expect( result.is_deleted ).toBe( true );
         expect( result.content ).toBeNull();
         expect( result.author ).toBeNull();
-        expect( result.author_role ).toBeNull();
+        expect( result.is_course_owner ).toBe( false );
         expect( result.edited_at ).toBeNull();
         // El hilo sigue siendo navegable.
         expect( result.replies_count ).toBe( 2 );

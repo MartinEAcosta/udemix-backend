@@ -2,7 +2,7 @@ import { CustomError } from "../../errors/custom-error";
 import { CourseRepository } from "../../repository/course-repository";
 import { LessonCommentRepository } from "../../repository/lesson-comment-repository";
 import { UnitOfWork } from "../../services/UnitOfWork";
-import { CommentActor } from "./resolve-lesson-access";
+import { Actor } from "../../policies/lesson-access-policy";
 
 /**
  * Borrado lógico. Puede borrar el autor; el owner del curso y los admin, como moderación.
@@ -16,7 +16,7 @@ export class DeleteComment {
         private readonly unitOfWork              : UnitOfWork,
     ) { }
 
-    async execute( id_comment : string , actor : CommentActor ) : Promise<boolean> {
+    async execute( id_comment : string , actor : Actor ) : Promise<boolean> {
         const comment = await this.lessonCommentRepository.findCommentById( id_comment );
         if( !comment || comment.isDeleted ) throw CustomError.notFound( 'El comentario que intentas eliminar no existe.' );
 

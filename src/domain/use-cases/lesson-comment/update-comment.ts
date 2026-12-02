@@ -2,7 +2,7 @@ import { LessonCommentResponseDto } from "../../dtos/lesson-comment/lesson-comme
 import { UpdateCommentDto } from "../../dtos/lesson-comment/update-comment.dto";
 import { CustomError } from "../../errors/custom-error";
 import { LessonCommentRepository } from "../../repository/lesson-comment-repository";
-import { CommentActor } from "./resolve-lesson-access";
+import { Actor } from "../../policies/lesson-access-policy";
 
 /** Sólo el autor edita, y sólo el contenido. Un comentario borrado no se puede editar. */
 export class UpdateComment {
@@ -11,7 +11,7 @@ export class UpdateComment {
         private readonly lessonCommentRepository : LessonCommentRepository,
     ) { }
 
-    async execute( updateCommentDto : UpdateCommentDto , actor : CommentActor ) : Promise<LessonCommentResponseDto> {
+    async execute( updateCommentDto : UpdateCommentDto , actor : Actor ) : Promise<LessonCommentResponseDto> {
         const comment = await this.lessonCommentRepository.findCommentById( updateCommentDto.id );
         if( !comment || comment.isDeleted ) throw CustomError.notFound( 'El comentario que intentas editar no existe.' );
         if( comment.id_author !== actor.id ) throw CustomError.forbidden( 'Sólo el autor puede editar este comentario.' );

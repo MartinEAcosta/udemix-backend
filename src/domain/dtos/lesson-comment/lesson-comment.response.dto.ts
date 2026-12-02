@@ -1,15 +1,16 @@
-import { CommentAuthorRole } from "../../entities/lesson-comment.entity";
+import { UserRole } from "../../entities/user.entity";
 
 export interface CommentAuthorResponseDto {
     id         : string,
     first_name : string,
     last_name  : string,
     avatar_url : string | null,
+    role       : UserRole,
 }
 
 /**
  * Forma pública de un comentario. Un comentario borrado sólo llega acá cuando es una pregunta
- * con respuestas: `is_deleted: true` y `content`/`author`/`author_role` en null.
+ * con respuestas: `is_deleted: true` y `content`/`author` en null, `is_course_owner` en false.
  */
 export interface LessonCommentResponseDto {
     id                   : string,
@@ -19,9 +20,9 @@ export interface LessonCommentResponseDto {
     is_deleted           : boolean,
     content              : string | null,
     author               : CommentAuthorResponseDto | null,
-    author_role          : CommentAuthorRole | null,
+    is_course_owner      : boolean,
     replies_count        : number,
-    has_instructor_reply : boolean,
+    has_owner_reply      : boolean,
     created_at           : Date,
     edited_at            : Date | null,
 }
@@ -32,7 +33,7 @@ export interface NewLessonCommentData {
     id_course   : string,
     id_author   : string,
     id_parent   : string | null,
-    author_role : CommentAuthorRole,
+    is_course_owner : boolean,
     content     : string,
 }
 
@@ -43,10 +44,10 @@ export interface LessonCommentRecordDto {
     id_course            : string,
     id_author            : string,
     id_parent            : string | null,
-    author_role          : CommentAuthorRole,
+    is_course_owner      : boolean,
     content              : string,
     replies_count        : number,
-    has_instructor_reply : boolean,
+    has_owner_reply      : boolean,
     edited_at            : Date | null,
     deleted_at           : Date | null,
     created_at           : Date,

@@ -10,10 +10,10 @@ export class LessonCommentMapper {
             id_course            : doc.id_course.toString(),
             id_author            : doc.id_author.toString(),
             id_parent            : doc.id_parent ? doc.id_parent.toString() : null,
-            author_role          : doc.author_role,
+            is_course_owner      : doc.is_course_owner ?? false,
             content              : doc.content,
             replies_count        : doc.replies_count ?? 0,
-            has_instructor_reply : doc.has_instructor_reply ?? false,
+            has_owner_reply      : doc.has_owner_reply ?? false,
             edited_at            : doc.edited_at ?? null,
             deleted_at           : doc.deleted_at ?? null,
             created_at           : doc.created_at,
@@ -22,7 +22,7 @@ export class LessonCommentMapper {
 
     /**
      * Forma pública. Un comentario borrado conserva su texto en la base (moderación) pero
-     * nunca lo expone: sale con `is_deleted: true` y contenido, autor y rol en null.
+     * nunca lo expone: sale con `is_deleted: true`, contenido y autor en null e `is_course_owner` en false.
      */
     static fromLessonCommentResponse( doc : ILessonCommentPopulateModel ) : LessonCommentResponseDto {
         const isDeleted = doc.deleted_at != null;
@@ -41,11 +41,12 @@ export class LessonCommentMapper {
                                         first_name : author.first_name,
                                         last_name  : author.last_name,
                                         avatar_url : author.avatar_url ?? null,
+                                        role       : author.role,
                                     }
                                     : null,
-            author_role          : isDeleted ? null : doc.author_role,
+            is_course_owner      : isDeleted ? false : ( doc.is_course_owner ?? false ),
             replies_count        : doc.replies_count ?? 0,
-            has_instructor_reply : doc.has_instructor_reply ?? false,
+            has_owner_reply      : doc.has_owner_reply ?? false,
             created_at           : doc.created_at,
             edited_at            : isDeleted ? null : ( doc.edited_at ?? null ),
         };

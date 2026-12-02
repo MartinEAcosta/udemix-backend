@@ -1,18 +1,16 @@
 import mongoose, { Schema, Types } from "mongoose";
 import { IUserModel } from "./user.model";
 
-export const COMMENT_AUTHOR_ROLES = [ 'student' , 'instructor' , 'admin' ] as const;
-
 export interface ILessonCommentModel {
     _id                  : Types.ObjectId;
     id_lesson            : Types.ObjectId;
     id_course            : Types.ObjectId;
     id_author            : Types.ObjectId;
     id_parent            : Types.ObjectId | null;
-    author_role          : typeof COMMENT_AUTHOR_ROLES[number];
+    is_course_owner      : boolean;
     content              : string;
     replies_count        : number;
-    has_instructor_reply : boolean;
+    has_owner_reply      : boolean;
     edited_at            : Date | null;
     deleted_at           : Date | null;
     created_at           : Date;
@@ -20,7 +18,7 @@ export interface ILessonCommentModel {
 }
 
 /** Lo que el populate de `id_author` proyecta del usuario. null si el usuario ya no existe. */
-export type ICommentAuthorPopulate = Pick<IUserModel , '_id' | 'first_name' | 'last_name' | 'avatar_url'>;
+export type ICommentAuthorPopulate = Pick<IUserModel , '_id' | 'first_name' | 'last_name' | 'avatar_url' | 'role'>;
 
 export interface ILessonCommentPopulateModel extends Omit<ILessonCommentModel , 'id_author'> {
     id_author : ICommentAuthorPopulate | null;
@@ -55,10 +53,12 @@ const lessonCommentSchema = new mongoose.Schema({
         default : null,
     },
 
-    author_role : {
-        type     : String,
-        enum     : COMMENT_AUTHOR_ROLES,
-        required : true,
+    // true si el autor es el owner del curso al momento de escribir. Lo estampa el servidor;
+    // es lo que el front usa para el badge "Profesor" (no el rol del usuario: un teacher
+    // puede estar inscripto como alumno en el curso de otro).
+    is_course_owner : {
+        type    : Boolean,
+        default : false,
     },
 
     content : {
@@ -74,7 +74,7 @@ const lessonCommentSchema = new mongoose.Schema({
         default : 0,
     },
 
-    has_instructor_reply : {
+    has_owner_reply : {
         type    : Boolean,
         default : false,
     },
@@ -96,6 +96,6 @@ const lessonCommentSchema = new mongoose.Schema({
 
 lessonCommentSchema.index({ id_lesson : 1 , id_parent : 1 , created_at : -1 });
 lessonCommentSchema.index({ id_parent : 1 , created_at : 1 });
-lessonCommentSchema.index({ id_course : 1 , has_instructor_reply : 1 , created_at : -1 });
+lessonCommentSchema.index({ id_course : 1 , has_owner_reply : 1 , created_at : -1 });
 
 export const LessonCommentModel = mongoose.model<ILessonCommentModel>( 'LessonComment' , lessonCommentSchema );

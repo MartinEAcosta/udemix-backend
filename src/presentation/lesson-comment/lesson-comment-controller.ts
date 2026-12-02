@@ -7,9 +7,8 @@ import { CustomError } from "../../domain/errors/custom-error";
 import { regularExps } from "../../domain/helpers/regular.exp";
 
 import { CourseRepository } from "../../domain/repository/course-repository";
-import { EnrollmentRepository } from "../../domain/repository/enrollment-repository";
 import { LessonCommentRepository } from "../../domain/repository/lesson-comment-repository";
-import { LessonRepository } from "../../domain/repository/lesson-repository";
+import { LessonAccessPolicy } from "../../domain/policies/lesson-access-policy";
 import { UnitOfWork } from "../../domain/services/UnitOfWork";
 
 import { CreateCommentDto } from "../../domain/dtos/lesson-comment/create-comment.dto";
@@ -33,9 +32,8 @@ export class LessonCommentController {
 
     constructor(
         private readonly lessonCommentRepository : LessonCommentRepository,
-        private readonly lessonRepository        : LessonRepository,
         private readonly courseRepository        : CourseRepository,
-        private readonly enrollmentRepository    : EnrollmentRepository,
+        private readonly lessonAccessPolicy      : LessonAccessPolicy,
         private readonly unitOfWork              : UnitOfWork,
     ) { }
 
@@ -52,7 +50,7 @@ export class LessonCommentController {
         const [ paginationError , pagination ] = PaginationDto.create( req.query );
         if( paginationError ) return HandlerResponses.handleError( CustomError.badRequest( paginationError ) , res );
 
-        new FindLessonQuestions( this.lessonCommentRepository , this.lessonRepository , this.courseRepository , this.enrollmentRepository )
+        new FindLessonQuestions( this.lessonCommentRepository , this.lessonAccessPolicy )
             .execute( id_lesson , user , filter! , pagination! )
             .then( ({ items , total }) => HandlerResponses.handleSuccess(
                                                 res,
@@ -77,7 +75,7 @@ export class LessonCommentController {
         const [ paginationError , pagination ] = PaginationDto.create( req.query );
         if( paginationError ) return HandlerResponses.handleError( CustomError.badRequest( paginationError ) , res );
 
-        new FindCommentReplies( this.lessonCommentRepository , this.lessonRepository , this.courseRepository , this.enrollmentRepository )
+        new FindCommentReplies( this.lessonCommentRepository , this.lessonAccessPolicy )
             .execute( id , user , pagination! )
             .then( ({ items , total }) => HandlerResponses.handleSuccess(
                                                 res,
@@ -120,7 +118,7 @@ export class LessonCommentController {
         const [ error , createCommentDto ] = CreateCommentDto.create({ content : req.body?.content , target_id : req.params.id_lesson });
         if( error ) return HandlerResponses.handleError( CustomError.badRequest( error ) , res );
 
-        new CreateQuestion( this.lessonCommentRepository , this.lessonRepository , this.courseRepository , this.enrollmentRepository )
+        new CreateQuestion( this.lessonCommentRepository , this.lessonAccessPolicy )
             .execute( createCommentDto! , user )
             .then( comment => HandlerResponses.handleSuccess( res , comment , 201 ) )
             .catch( error => HandlerResponses.handleError( error , res ) );
@@ -133,7 +131,7 @@ export class LessonCommentController {
         const [ error , createCommentDto ] = CreateCommentDto.create({ content : req.body?.content , target_id : req.params.id });
         if( error ) return HandlerResponses.handleError( CustomError.badRequest( error ) , res );
 
-        new ReplyToComment( this.lessonCommentRepository , this.lessonRepository , this.courseRepository , this.enrollmentRepository , this.unitOfWork )
+        new ReplyToComment( this.lessonCommentRepository , this.lessonAccessPolicy , this.unitOfWork )
             .execute( createCommentDto! , user )
             .then( comment => HandlerResponses.handleSuccess( res , comment , 201 ) )
             .catch( error => HandlerResponses.handleError( error , res ) );

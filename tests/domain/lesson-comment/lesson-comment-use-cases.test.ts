@@ -11,7 +11,7 @@ import { EnrollmentRepository } from '../../../src/domain/repository/enrollment-
 import { LessonRepository } from '../../../src/domain/repository/lesson-repository';
 import { LessonCommentRepository } from '../../../src/domain/repository/lesson-comment-repository';
 import { UnitOfWork } from '../../../src/domain/services/UnitOfWork';
-import { ResolveLessonAccess } from '../../../src/domain/use-cases/lesson-comment/resolve-lesson-access';
+import { Actor, LessonAccessPolicy } from '../../../src/domain/policies/lesson-access-policy';
 import { CreateQuestion } from '../../../src/domain/use-cases/lesson-comment/create-question';
 import { ReplyToComment } from '../../../src/domain/use-cases/lesson-comment/reply-to-comment';
 import { UpdateComment } from '../../../src/domain/use-cases/lesson-comment/update-comment';
@@ -28,18 +28,19 @@ const REPLY_ID   = 'dddddddddddddddddddddddd';
 const OWNER_ID   = 'owner';
 const STUDENT_ID = 'student';
 
-const owner   = { id : OWNER_ID , role : 'teacher' };
-const student = { id : STUDENT_ID , role : 'student' };
-const admin   = { id : 'admin' , role : 'admin' };
-const outsider = { id : 'outsider' , role : 'student' };
+const owner    : Actor = { id : OWNER_ID , role : 'teacher' };
+const student  : Actor = { id : STUDENT_ID , role : 'student' };
+const admin    : Actor = { id : 'admin' , role : 'admin' };
+const outsider : Actor = { id : 'outsider' , role : 'student' };
+const otherStudent : Actor = { id : 'other-student' , role : 'student' };
 
 const lesson = { id : LESSON_ID , id_course : COURSE_ID };
 const course = { id : COURSE_ID , id_owner : OWNER_ID };
 
 const comment = ( overrides : Record<string, any> = {} ) => LessonCommentEntity.fromObject({
     id : ROOT_ID , id_lesson : LESSON_ID , id_course : COURSE_ID , id_author : STUDENT_ID ,
-    id_parent : null , author_role : 'student' , content : 'pregunta' , replies_count : 0 ,
-    has_instructor_reply : false , edited_at : null , deleted_at : null , created_at : new Date() ,
+    id_parent : null , is_course_owner : false , content : 'pregunta' , replies_count : 0 ,
+    has_owner_reply : false , edited_at : null , deleted_at : null , created_at : new Date() ,
     ...overrides,
 });
 
@@ -61,12 +62,12 @@ describe('Lesson comment use-cases' , () => {
     let unitOfWork : UnitOfWork;
     const ts = { commit : jest.fn<any>() , abort : jest.fn<any>() , getSession : () => 'session' };
 
-    const repos = () => [
-        commentRepository as unknown as LessonCommentRepository,
+    const policy = () => new LessonAccessPolicy(
         lessonRepository as unknown as LessonRepository,
         courseRepository as unknown as CourseRepository,
         enrollmentRepository as unknown as EnrollmentRepository,
-    ] as const;
+    );
+    const repos = () => [ commentRepository as unknown as LessonCommentRepository , policy() ] as const;
 
     beforeEach( () => {
         lessonRepository = { findLessonById : jest.fn<any>().mockResolvedValue( lesson ) , deleteLesson : jest.fn<any>() };
@@ -87,27 +88,33 @@ describe('Lesson comment use-cases' , () => {
         unitOfWork = { startTransaction : ( operations : any ) => operations( ts ) } as UnitOfWork;
     });
 
-    describe('ResolveLessonAccess' , () => {
+    describe('LessonAccessPolicy' , () => {
 
-        const build = () => new ResolveLessonAccess( ...repos().slice( 1 ) as [ LessonRepository , CourseRepository , EnrollmentRepository ] );
+        const build = () => ({ execute : ( id : string , actor : Actor ) => policy().assertCanParticipate( id , actor ) });
 
-        test('the course owner participates as instructor, without an enrollment' , async () => {
-            await expect( build().execute( LESSON_ID , owner ) ).resolves.toMatchObject({ role : 'instructor' });
+        test('the course owner participates as owner, without an enrollment' , async () => {
+            await expect( build().execute( LESSON_ID , owner ) ).resolves.toMatchObject({ is_course_owner : true });
             expect( enrollmentRepository.findEnrollmentByUserIdAndCourseId ).not.toHaveBeenCalled();
         });
 
-        test('an owner who is also admin is still instructor' , async () => {
-            await expect( build().execute( LESSON_ID , { id : OWNER_ID , role : 'admin' } ) ).resolves.toMatchObject({ role : 'instructor' });
+        test('an owner who is also admin is still the owner' , async () => {
+            await expect( build().execute( LESSON_ID , { id : OWNER_ID , role : 'admin' } ) ).resolves.toMatchObject({ is_course_owner : true });
         });
 
-        test('an admin participates as admin' , async () => {
-            await expect( build().execute( LESSON_ID , admin ) ).resolves.toMatchObject({ role : 'admin' });
+        test('an admin participates without an enrollment, not as owner' , async () => {
+            await expect( build().execute( LESSON_ID , admin ) ).resolves.toMatchObject({ is_course_owner : false });
+            expect( enrollmentRepository.findEnrollmentByUserIdAndCourseId ).not.toHaveBeenCalled();
         });
 
-        test('an enrolled user participates as student' , async () => {
+        test('an enrolled user participates, not as owner' , async () => {
             enrollmentRepository.findEnrollmentByUserIdAndCourseId.mockResolvedValue({ id : 'enrollment' } as any );
-            await expect( build().execute( LESSON_ID , student ) ).resolves.toMatchObject({ role : 'student' });
+            await expect( build().execute( LESSON_ID , student ) ).resolves.toMatchObject({ is_course_owner : false });
             expect( enrollmentRepository.findEnrollmentByUserIdAndCourseId ).toHaveBeenCalledWith( STUDENT_ID , COURSE_ID );
+        });
+
+        test('a teacher enrolled in someone else\'s course is not the owner' , async () => {
+            enrollmentRepository.findEnrollmentByUserIdAndCourseId.mockResolvedValue({ id : 'enrollment' } as any );
+            await expect( build().execute( LESSON_ID , { id : 'other-teacher' , role : 'teacher' } ) ).resolves.toMatchObject({ is_course_owner : false });
         });
 
         test('a user who is not enrolled gets 403' , async () => {
@@ -141,7 +148,7 @@ describe('Lesson comment use-cases' , () => {
 
         const dto = () => CreateCommentDto.create({ target_id : LESSON_ID , content : '¿Duda?' })[1]!;
 
-        test('stamps lesson, course, author and role on the server' , async () => {
+        test('stamps lesson, course, author and ownership on the server' , async () => {
             enrollmentRepository.findEnrollmentByUserIdAndCourseId.mockResolvedValue({ id : 'enrollment' } as any );
             commentRepository.createComment.mockResolvedValue( comment() );
 
@@ -149,7 +156,7 @@ describe('Lesson comment use-cases' , () => {
 
             expect( commentRepository.createComment ).toHaveBeenCalledWith({
                 id_lesson : LESSON_ID , id_course : COURSE_ID , id_author : STUDENT_ID ,
-                id_parent : null , author_role : 'student' , content : '¿Duda?',
+                id_parent : null , is_course_owner : false , content : '¿Duda?',
             });
         });
 
@@ -164,7 +171,7 @@ describe('Lesson comment use-cases' , () => {
         const build = () => new ReplyToComment( ...repos() , unitOfWork );
         const dto = ( target_id = ROOT_ID ) => CreateCommentDto.create({ target_id , content : 'Respuesta' })[1]!;
 
-        test('the owner replies as instructor and the thread stats are synced in the same transaction' , async () => {
+        test('the owner reply is marked as owner and the thread stats are synced in the same transaction' , async () => {
             commentRepository.findCommentById.mockResolvedValue( comment() );
             commentRepository.createComment.mockResolvedValue( comment({ id : REPLY_ID , id_parent : ROOT_ID }) );
 
@@ -172,7 +179,7 @@ describe('Lesson comment use-cases' , () => {
 
             expect( commentRepository.createComment ).toHaveBeenCalledWith({
                 id_lesson : LESSON_ID , id_course : COURSE_ID , id_author : OWNER_ID ,
-                id_parent : ROOT_ID , author_role : 'instructor' , content : 'Respuesta',
+                id_parent : ROOT_ID , is_course_owner : true , content : 'Respuesta',
             } , ts );
             expect( commentRepository.syncThreadStats ).toHaveBeenCalledWith( ROOT_ID , ts );
         });
@@ -182,8 +189,8 @@ describe('Lesson comment use-cases' , () => {
             commentRepository.findCommentById.mockResolvedValue( comment() );
             commentRepository.createComment.mockResolvedValue( comment({ id : REPLY_ID , id_parent : ROOT_ID }) );
 
-            await build().execute( dto() , { id : 'other-student' , role : 'student' } );
-            expect( commentRepository.createComment.mock.calls[0][0].author_role ).toBe( 'student' );
+            await build().execute( dto() , otherStudent );
+            expect( commentRepository.createComment.mock.calls[0][0].is_course_owner ).toBe( false );
         });
 
         test('cannot reply to a reply (one level only)' , async () => {
@@ -253,7 +260,7 @@ describe('Lesson comment use-cases' , () => {
 
         test('another student cannot delete' , async () => {
             commentRepository.findCommentById.mockResolvedValue( comment() );
-            await expectError( build().execute( ROOT_ID , { id : 'other-student' , role : 'student' } ) , 403 );
+            await expectError( build().execute( ROOT_ID , otherStudent ) , 403 );
             expect( commentRepository.softDeleteComment ).not.toHaveBeenCalled();
         });
 

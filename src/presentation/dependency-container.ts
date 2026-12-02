@@ -32,6 +32,7 @@ import { LessonCommentRepository } from "../domain/repository/lesson-comment-rep
 import { LessonCommentRepositoryImpl } from "../infraestructure/repositories/lesson-comment-repository-impl";
 import { LessonCommentDatasourceImpl } from "../infraestructure/datasources/lesson-comment-datasource-impl";
 import { LessonCommentController } from "./lesson-comment/lesson-comment-controller";
+import { LessonAccessPolicy } from "../domain/policies/lesson-access-policy";
 
 
 export class DependencyContainer {
@@ -68,6 +69,9 @@ export class DependencyContainer {
     readonly paymentRepository    : PaymentRepository
     readonly orderRepository      : OrderRepository;
     readonly singleUseTokenRepository : SingleUseTokenRepository;
+
+    //* Policies (reglas de dominio que dependen de repositorios)
+    readonly lessonAccessPolicy : LessonAccessPolicy;
 
     //* Services 
     readonly mailerService : MailerService;
@@ -107,6 +111,8 @@ export class DependencyContainer {
         this.orderRepository      = new OrderRepositoryImpl( new OrderDataSourceImpl( this.paymentService ) );
         this.singleUseTokenRepository = new SingleUseTokenRepositoryImpl( new SingleUseTokenDatasourceImpl() );
 
+        this.lessonAccessPolicy   = new LessonAccessPolicy( this.lessonRepository , this.courseRepository , this.enrollmentRepository );
+
         this.authMiddleware       = new AuthMiddleware( this.tokenManager , this.authRepository);
         this.fileMiddleware       = new FileMiddleware();
         this.paymentMiddleware    = new PaymentMiddleware();
@@ -119,7 +125,7 @@ export class DependencyContainer {
         this.enrollmentController = new EnrollmentController( this.enrollmentRepository , this.authRepository , this.courseRepository , this.lessonRepository , this.moduleRepository , this.unitOfWork );
         this.fileController       = new FileController( this.fileRepository , this.courseRepository , this.lessonRepository , this.authRepository);
         this.lessonController     = new LessonController( this.lessonRepository , this.moduleRepository , this.courseRepository , this.enrollmentRepository , this.unitOfWork , this.lessonCommentRepository );
-        this.lessonCommentController = new LessonCommentController( this.lessonCommentRepository , this.lessonRepository , this.courseRepository , this.enrollmentRepository , this.unitOfWork );
+        this.lessonCommentController = new LessonCommentController( this.lessonCommentRepository , this.courseRepository , this.lessonAccessPolicy , this.unitOfWork );
         this.moduleController     = new ModuleController( this.moduleRepository , this.courseRepository );
         this.paymentController    = new PaymentController( this.paymentRepository , this.courseRepository );
         this.orderController      = new OrderController( this.orderRepository , this.paymentRepository , this.courseRepository , this.enrollmentRepository, this.authRepository );

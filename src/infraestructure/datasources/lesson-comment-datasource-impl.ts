@@ -9,7 +9,7 @@ import { TransactionSession } from "../../domain/services/UnitOfWork";
 import { ILessonCommentModel, ILessonCommentPopulateModel, LessonCommentModel } from "../../data/mongo/models/lesson-comment.model";
 import { LessonCommentMapper } from "../mappers/lesson-comment.mapper";
 
-const AUTHOR_FIELDS = '_id first_name last_name avatar_url';
+const AUTHOR_FIELDS = '_id first_name last_name avatar_url role';
 
 export class LessonCommentDatasourceImpl implements LessonCommentDatasource {
 
@@ -21,7 +21,7 @@ export class LessonCommentDatasourceImpl implements LessonCommentDatasource {
             id_course   : data.id_course,
             id_author   : data.id_author,
             id_parent   : data.id_parent,
-            author_role : data.author_role,
+            is_course_owner : data.is_course_owner,
             content     : data.content,
         }] , { session } );
 
@@ -51,8 +51,8 @@ export class LessonCommentDatasourceImpl implements LessonCommentDatasource {
             // Una pregunta borrada sólo se muestra si todavía tiene respuestas visibles.
             $or : [ { deleted_at : null } , { replies_count : { $gt : 0 } } ],
         };
-        if( filter.unanswered === true ) query.has_instructor_reply = false;
-        if( filter.unanswered === false ) query.has_instructor_reply = true;
+        if( filter.unanswered === true ) query.has_owner_reply = false;
+        if( filter.unanswered === false ) query.has_owner_reply = true;
 
         return this.paginate( query , { created_at : -1 } , pagination );
     }
@@ -65,7 +65,7 @@ export class LessonCommentDatasourceImpl implements LessonCommentDatasource {
         if( id_courses.length === 0 ) return { items : [] , total : 0 };
 
         return this.paginate(
-            { id_course : { $in : id_courses } , id_parent : null , deleted_at : null , has_instructor_reply : false },
+            { id_course : { $in : id_courses } , id_parent : null , deleted_at : null , has_owner_reply : false },
             { created_at : 1 },
             pagination,
         );
@@ -93,22 +93,22 @@ export class LessonCommentDatasourceImpl implements LessonCommentDatasource {
     }
 
     /**
-     * Recalcula replies_count y has_instructor_reply de una raíz a partir de sus respuestas vivas.
+     * Recalcula replies_count y has_owner_reply de una raíz a partir de sus respuestas vivas.
      * Se recalcula en vez de usar $inc para que el resultado no dependa de cuántas veces se llame
-     * ni del orden: borrar la única respuesta del profesor vuelve a dejar la pregunta "sin responder".
+     * ni del orden: borrar la única respuesta del owner vuelve a dejar la pregunta "sin responder".
      */
     async syncThreadStats( id_root : string , ts ?: TransactionSession ) : Promise<void> {
         const session = ts?.getSession();
         const liveReplies = { id_parent : id_root , deleted_at : null };
 
-        const [ replies_count , instructorReply ] = await Promise.all([
+        const [ replies_count , ownerReply ] = await Promise.all([
             LessonCommentModel.countDocuments( liveReplies ).session( session ?? null ),
-            LessonCommentModel.exists({ ...liveReplies , author_role : 'instructor' }).session( session ?? null ),
+            LessonCommentModel.exists({ ...liveReplies , is_course_owner : true }).session( session ?? null ),
         ]);
 
         await LessonCommentModel.updateOne(
             { _id : id_root },
-            { $set : { replies_count , has_instructor_reply : instructorReply !== null } },
+            { $set : { replies_count , has_owner_reply : ownerReply !== null } },
             { session },
         );
     }

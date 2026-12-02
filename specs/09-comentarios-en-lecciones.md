@@ -41,10 +41,10 @@ Hoy no hay ningún canal entre alumno y profesor dentro de una lección. El repo
 | `id_course` | ObjectId → Course | requerido. **Desnormalizado** desde la lección al crear: permite chequear permisos sin otro read y listar "preguntas de mis cursos" para el profesor. |
 | `id_author` | ObjectId → User | requerido, siempre `req.user.id` |
 | `id_parent` | ObjectId → LessonComment \| null | `null` = pregunta raíz. Una respuesta nunca puede tener `id_parent` apuntando a otra respuesta (un solo nivel). |
-| `author_role` | `'student' \| 'instructor' \| 'admin'` | Se estampa en el servidor al crear (owner del curso → `instructor`). Sirve para el badge "Profesor" sin recalcular. |
+| `is_course_owner` | Boolean | Lo estampa el servidor al crear: `true` si el autor es el owner del curso. Sirve para el badge "Profesor". No es un rol: un `teacher` inscripto en el curso de otro tiene `false`. |
 | `content` | String | requerido, trim, 1..2000 caracteres |
 | `replies_count` | Number | sólo en raíces. Se recalcula (`syncThreadStats`) al responder / borrar una respuesta |
-| `has_instructor_reply` | Boolean | sólo en raíces; `true` cuando responde el owner. Alimenta el filtro "sin responder". |
+| `has_owner_reply` | Boolean | sólo en raíces; `true` si hay al menos una respuesta viva del owner. Alimenta el filtro "sin responder" y la bandeja. |
 | `edited_at` | Date \| null | |
 | `deleted_at` | Date \| null | soft delete |
 | `created_at` / `updated_at` | Date | `timestamps` |
@@ -53,13 +53,13 @@ Hoy no hay ningún canal entre alumno y profesor dentro de una lección. El repo
 
 - `{ id_lesson: 1, id_parent: 1, created_at: -1 }` → listado de preguntas de una lección.
 - `{ id_parent: 1, created_at: 1 }` → respuestas de un hilo.
-- `{ id_course: 1, has_instructor_reply: 1, created_at: -1 }` → bandeja del profesor (si se incluye).
+- `{ id_course: 1, has_owner_reply: 1, created_at: -1 }` → bandeja del profesor.
 
 El autor se resuelve con `.populate('id_author', 'first_name last_name id_file')` (o `$lookup`, como el `owner` de `Course`) para devolver nombre y avatar; no se copia el nombre en el comentario.
 
 ## Permisos
 
-Se replica la regla de `FindLessonById` en el use-case `ResolveLessonAccess.execute(id_lesson, user)` → `{ lesson, course, role: 'instructor' | 'admin' | 'student' }`, que lanza `CustomError.forbidden` (403) si el usuario no tiene acceso. `FindLessonById` **no** se migra en este spec: responde 401 en ese caso y cambiarlo a 403 podría romper el manejo de errores del frontend.
+La regla de `FindLessonById` vive en `LessonAccessPolicy.assertCanParticipate(id_lesson, actor)` (`src/domain/policies/`) → `{ lesson, course, is_course_owner }`, que lanza `CustomError.forbidden` (403) si el usuario no tiene acceso. No es un use-case: se construye en `dependency-container.ts` y se inyecta por constructor en los use-cases que la usan, para que la dependencia quede explícita (nada de use-cases instanciados adentro de otros). `FindLessonById` **no** se migra en este spec: responde 401 en ese caso y cambiarlo a 403 podría romper el manejo de errores del frontend.
 
 | Acción | Quién |
 |---|---|
@@ -71,7 +71,7 @@ Se replica la regla de `FindLessonById` en el use-case `ResolveLessonAccess.exec
 
 Reglas de escritura (write-path rule de CLAUDE.md):
 
-- `CreateCommentDto` y `UpdateCommentDto` sólo leen `content` del body. `id_author`, `id_course`, `author_role`, `id_parent` (viene de la URL), `replies_count`, `has_instructor_reply`, `deleted_at` nunca se leen de `req.body`.
+- `CreateCommentDto` y `UpdateCommentDto` sólo leen `content` del body. `id_author`, `id_course`, `is_course_owner`, `id_parent` (viene de la URL), `replies_count`, `has_owner_reply`, `deleted_at` nunca se leen de `req.body`.
 - `updateComment` arma el `$set` campo por campo (`content`, `edited_at`).
 - No se puede responder ni editar un comentario borrado.
 - Errores de permiso con `CustomError.forbidden` (403). Nota: las lecciones hoy usan `unauthorized` (401) para "no sos el dueño"; no se toca en este spec.
@@ -83,7 +83,7 @@ Reglas de escritura (write-path rule de CLAUDE.md):
 | `GET` | `/lesson/:id_lesson?current_page&limit[&unanswered=true]` | `FindLessonQuestions` | Raíces paginadas, más nuevas primero, con `replies_count` y autor |
 | `GET` | `/:id/replies?current_page&limit` | `FindCommentReplies` | Respuestas paginadas, más viejas primero |
 | `POST` | `/lesson/:id_lesson` | `CreateQuestion` | 201 + comentario |
-| `POST` | `/:id/replies` | `ReplyToComment` | 201 + respuesta. Usa `UnitOfWork`: crea la respuesta y recalcula `replies_count` y `has_instructor_reply` de la raíz. |
+| `POST` | `/:id/replies` | `ReplyToComment` | 201 + respuesta. Usa `UnitOfWork`: crea la respuesta y recalcula `replies_count` y `has_owner_reply` de la raíz. |
 | `PUT` | `/:id` | `UpdateComment` | comentario actualizado |
 | `DELETE` | `/:id` | `DeleteComment` | soft delete; si es respuesta, recalcula los contadores de la raíz en la misma transacción |
 | `GET` | `/teacher/pending?current_page&limit` | `FindPendingQuestionsForTeacher` | Preguntas sin respuesta del profesor en todos sus cursos |
@@ -97,7 +97,7 @@ El objetivo es que el front sólo tenga que hacer un `if ( comment.is_deleted )`
 - **Pregunta borrada con respuestas** → se devuelve como placeholder para no dejar huérfanas las respuestas:
 
 ```json
-{ "id": "…", "is_deleted": true, "content": null, "author": null, "author_role": null,
+{ "id": "…", "is_deleted": true, "content": null, "author": null, "is_course_owner": false,
   "replies_count": 3, "created_at": "…", "edited_at": null }
 ```
 
@@ -110,7 +110,8 @@ domain/entities/lesson-comment.entity.ts
 domain/dtos/lesson-comment/{create-comment.dto,update-comment.dto,lesson-comment.response.dto}.ts
 domain/repository/lesson-comment-repository.ts
 domain/datasources/lesson-comment-datasource.ts
-domain/use-cases/lesson-comment/resolve-lesson-access.ts
+domain/policies/lesson-access-policy.ts
+domain/entities/user.entity.ts                  (USER_ROLES / UserRole: única definición de roles)
 domain/use-cases/lesson-comment/*.ts            (6-7 use-cases de arriba)
 infraestructure/datasources/lesson-comment-datasource-impl.ts
 infraestructure/repositories/lesson-comment-repository-impl.ts
@@ -138,14 +139,14 @@ Templates nuevos en `email-templates.ts`. Riesgo: spam al profesor en cursos gra
 Unitarios con mocks (sin DB):
 
 - `CreateCommentDto` / `UpdateCommentDto`: vacío, sólo espacios, > 2000, tipos inválidos, campos extra ignorados.
-- `ResolveLessonAccess`: owner → instructor, admin, inscripto → student, no inscripto → 403, lección o curso inexistente → 404.
-- `CreateQuestion`, `ReplyToComment` (no responder a una respuesta, no responder a borrados, `has_instructor_reply` sólo si responde el owner), `UpdateComment` (sólo autor), `DeleteComment` (autor, owner, admin sí; otro alumno 403).
+- `LessonAccessPolicy`: owner → `is_course_owner: true` (aunque sea admin), admin e inscripto → `false`, `teacher` inscripto en curso ajeno → `false`, no inscripto → 403, lección o curso inexistente → 404.
+- `CreateQuestion`, `ReplyToComment` (no responder a una respuesta, no responder a borrados, `is_course_owner` sólo si responde el owner), `UpdateComment` (sólo autor), `DeleteComment` (autor, owner, admin sí; otro alumno 403).
 - Mapper / listados: respuesta borrada y pregunta borrada sin respuestas se omiten; pregunta borrada con respuestas sale con `is_deleted: true` y `content`/`author` en null.
 
 ## Criterios de aceptación
 
 - Un usuario no inscripto recibe 403 al listar o comentar en una lección.
-- Un alumno inscripto puede preguntar; el owner puede responder y la respuesta sale marcada como `instructor`.
+- Un alumno inscripto puede preguntar; el owner puede responder y la respuesta sale con `is_course_owner: true`.
 - No se puede responder a una respuesta (400).
 - `PUT` con `id_author` u otros campos en el body sólo cambia `content`.
 - Borrar una respuesta decrementa `replies_count` de la raíz.
@@ -155,7 +156,8 @@ Unitarios con mocks (sin DB):
 ## Decisiones
 
 - **Hilos de un nivel** (decidido por Martin): pregunta raíz + respuestas. No se puede responder a una respuesta.
-- **Responden todos los inscriptos** (decidido por Martin): la respuesta del owner sale marcada con `author_role: 'instructor'`, y la raíz guarda `has_instructor_reply` para la bandeja de "sin responder".
+- **Responden todos los inscriptos** (decidido por Martin): la respuesta del owner sale con `is_course_owner: true`, y la raíz guarda `has_owner_reply` para la bandeja de "sin responder".
+- **Sin roles propios de comentarios** (decidido por Martin en la revisión del PR): los roles de usuario son sólo `student | teacher | admin`, definidos una vez en `USER_ROLES` (`user.entity.ts`). La marca de profesor es `is_course_owner`; el rol real del autor viaja en `author.role`.
 - **Sin estado "resuelta"** (decidido por Martin): no hay flag de resuelta del lado del alumno; queda fuera de este spec.
 - **Sin mails en v1** (decidido por Martin): no se notifica por mail al preguntar ni al responder. El profesor usa la bandeja `GET /teacher/pending`, que pasa a estar dentro del alcance. Mails en una iteración futura.
 - **No se exige email verificado para comentar** (decidido por Martin): alcanza con poder ver la lección, para no sumar fricción.

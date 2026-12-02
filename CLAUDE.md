@@ -40,6 +40,7 @@ src/
     datasources/       # abstract classes — contracts implemented by infraestructure/datasources
     use-cases/<feature>/   # one class per use case, `execute()` method, injected with repositories via constructor
                            # features: auth, category, course, enrollment, file, lesson, lesson-comment, module, order, payment
+    policies/          # domain rules that need repositories, injected via constructor (LessonAccessPolicy)
     services/          # abstract service contracts (Encrypter, TokenManager, FileStorage, MailerService,
                        # SocialAuthProvider, PaymentService, UnitOfWork)
     errors/custom-error.ts   # CustomError — static factories (badRequest/unauthorized/forbidden/notFound/internalServer), the only error type controllers translate to HTTP
@@ -171,11 +172,11 @@ Multi-step domain operations that must be atomic (e.g. enrolling a user, marking
 
 ### Lesson comments (Q&A)
 
-`/api/comments` (all JWT, spec 09). `LessonComment` is a one-level thread: a root question (`id_parent: null`) plus replies; replying to a reply is a 400. `id_course` is copied from the lesson on create, and `author_role` (`student`/`instructor`/`admin`) is stamped server-side — the course owner is `instructor` even if they are admin. Only `content` is ever read from `req.body`.
+`/api/comments` (all JWT, spec 09). `LessonComment` is a one-level thread: a root question (`id_parent: null`) plus replies; replying to a reply is a 400. `id_course` is copied from the lesson on create, and `is_course_owner` is stamped server-side (true for the course owner even if they are admin; a `teacher` enrolled in someone else's course is false). There is no comment-specific role: user roles are only `USER_ROLES`/`UserRole` (`student | teacher | admin`) in `domain/entities/user.entity.ts`, which `user.model` imports — do not redeclare them. Only `content` is ever read from `req.body`.
 
-- Access: `ResolveLessonAccess` (`domain/use-cases/lesson-comment/`) mirrors `FindLessonById` (owner, admin or enrolled) but returns 403, not 401. Any user who can see the lesson can ask or reply. Edit = author only. Delete = author, course owner or admin.
-- Soft delete (`deleted_at`). The mapper never exposes a deleted comment's content/author: deleted replies and deleted questions with no live replies are filtered out of listings; a deleted question with replies is returned as `is_deleted: true` with `content`/`author`/`author_role` null.
-- `replies_count` / `has_instructor_reply` on roots are **recomputed** by `syncThreadStats` (not `$inc`) inside the same `UnitOfWork` transaction as the reply create / soft delete.
+- Access: `LessonAccessPolicy.assertCanParticipate` (`domain/policies/`) mirrors `FindLessonById` (owner, admin or enrolled) but returns 403, not 401. It is built in `dependency-container.ts` and injected via constructor — use-cases never instantiate other use-cases. Any user who can see the lesson can ask or reply. Edit = author only. Delete = author, course owner or admin.
+- Soft delete (`deleted_at`). The mapper never exposes a deleted comment's content/author: deleted replies and deleted questions with no live replies are filtered out of listings; a deleted question with replies is returned as `is_deleted: true`, `content`/`author` null and `is_course_owner` false.
+- `replies_count` / `has_owner_reply` on roots are **recomputed** by `syncThreadStats` (not `$inc`) inside the same `UnitOfWork` transaction as the reply create / soft delete.
 - `GET /teacher/pending` is the teacher inbox (live roots without an owner reply in courses they own, via `CourseRepository.findCourseIdsByOwnerId`). No email notifications by design.
 - `DeleteLesson` hard-deletes the lesson's comments in the same transaction.
 
