@@ -25,7 +25,6 @@ export class CourseController {
     public findAllCourses = ( req : Request , res : Response ) => {
         const [ filterError , courseFilter ] = CourseFilterDto.create( req.query );
         if( filterError ) return HandlerResponses.handleError( CustomError.badRequest( filterError ) , res );
-
         const [ paginationError , pagination ] = PaginationDto.create( req.query );
         if( paginationError ) return HandlerResponses.handleError( CustomError.badRequest( paginationError ) , res );
 

@@ -29,6 +29,9 @@ export class EnrollmentController{
 
     // Solo permitido por administradores en teoria
     public findAllEnrollments = ( req : AuthenticatedRequest , res : Response ) => {
+        const { user } = req;
+        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized('El usuario debe encontrarse autenticado para obtener una inscripción.') , res );
+
         new FindAllEnrollments( this.enrollmentRepository )
             .execute()
             .then( enrollments => HandlerResponses.handleSuccess( res , enrollments , 200 ) )

@@ -1,5 +1,4 @@
 // Este seria el objeto que se encarga de persistir la data como tal en el provedor de imgs, en este caso Cloudinary.
-
 export type ResourceValidTypes = "image" | "video" | "raw" | "auto" | undefined;
 export const validmimeTypes : ResourceValidTypes[] = ["image", "video", "raw", "auto", undefined];
 
