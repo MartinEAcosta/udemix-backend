@@ -66,11 +66,15 @@ export class EnrollmentDatasourceImpl extends EnrollmentDatasource {
     }
 
     updateEnrollment = async( enrollmentRequestDTO : UpdateEnrollmentDto ) : Promise<EnrollmentResponseDTO> => {
-        // Whitelist explícita (no spread): sólo estos campos pueden llegar al $set.
+        // last_lesson y completed_at aceptan null a propósito ("no hay" / "no está completo");
+        // undefined no llega al $set porque Mongoose descarta esas claves.
         const { id } = enrollmentRequestDTO;
         const fieldsToUpdate = {
             progress          : enrollmentRequestDTO.progress,
             completed_lessons : enrollmentRequestDTO.completed_lessons,
+            last_lesson       : enrollmentRequestDTO.last_lesson,
+            last_accessed_at  : enrollmentRequestDTO.last_accessed_at,
+            completed_at      : enrollmentRequestDTO.completed_at,
         };
 
         const updatedEnrollment = await EnrollmentModel.findByIdAndUpdate( id , { $set : fieldsToUpdate } , { new : true } );

@@ -13,7 +13,9 @@ export class EnrollmentMapper {
             last_lesson : enrollmentDoc.last_lesson ? enrollmentDoc.last_lesson.toString() : null,
             last_accessed_at: enrollmentDoc.last_accessed_at ?? null,
             completed_lessons : enrollmentDoc.completed_lessons.map( id_lesson => id_lesson.toString() ) ?? [],
-            completed_at : enrollmentDoc.completed_at ?? undefined,
+            // null explícito, no undefined: "no completado" tiene que verse en la respuesta,
+            // porque el estado de completitud ahora se apaga al desmarcar una lección.
+            completed_at : enrollmentDoc.completed_at ?? null,
         }
     }
 

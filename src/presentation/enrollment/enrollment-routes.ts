@@ -40,10 +40,18 @@ export class EnrollmentRouter {
             enrollmentController.enrollUserInCourse
         );
 
-        router.post(
-            '/mark-lesson-completed',
+        // El recurso es la lista de lecciones completadas de la inscripción: PUT la modifica,
+        // DELETE le saca una. Los dos reciben { id_course , id_lesson } en el body.
+        router.put(
+            '/completed-lessons',
             [ authMiddleware.validateJWT ],
             enrollmentController.markLessonAsCompleted
+        );
+
+        router.delete(
+            '/completed-lessons',
+            [ authMiddleware.validateJWT ],
+            enrollmentController.unmarkLessonAsCompleted
         );
 
         return router;
