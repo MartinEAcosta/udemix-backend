@@ -11,6 +11,7 @@ import { FindAllEnrollments } from "../../domain/use-cases/enrollment/find-all-e
 import { FindEnrollmentsByUserId } from "../../domain/use-cases/enrollment/find-enrollments-by-user-id";
 import { UnitOfWork } from "../../domain/services/UnitOfWork";
 import { MarkLessonAsCompleted } from "../../domain/use-cases/enrollment/mark-lesson-as-completed";
+import { UnmarkLessonAsCompleted } from "../../domain/use-cases/enrollment/unmark-lesson-as-completed";
 import { LessonRepository, ModuleRepository } from "../../domain/repository";
 import { FindSpecificEnrollment } from "../../domain/use-cases/enrollment/find-specific-enrollment";
 import { FindEnrollmentPopulatedById } from "../../domain/use-cases/enrollment/find-enrollment-populated";
@@ -118,11 +119,24 @@ export class EnrollmentController{
         if( !req.body?.id_course || !req.body?.id_lesson ) return HandlerResponses.handleError( CustomError.badRequest('Chequee los campos id_course e id_lesson y vuelve a intentarlo.') , res );
         const { id_course , id_lesson } = req.body;
 
-        new MarkLessonAsCompleted( this.enrollmentRepository , this.courseRepository , this.lessonRepository , 
+        new MarkLessonAsCompleted( this.enrollmentRepository , this.courseRepository , this.lessonRepository ,
                                     this.moduleRepository , this.authRepository )
-            .execute( id_course , id_lesson , user!.id )
+            .execute( id_course , id_lesson , user.id )
             .then( enrollment => HandlerResponses.handleSuccess( res , enrollment, 200 ) )
             .catch( error => HandlerResponses.handleError( error , res ) );
     }
-    
+
+    public unmarkLessonAsCompleted = ( req : AuthenticatedRequest , res : Response ) => {
+        const { user } = req;
+        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized('Debes estar autenticado para desmarcar una lección como completada.') , res );
+        if( !req.body?.id_course || !req.body?.id_lesson ) return HandlerResponses.handleError( CustomError.badRequest('Chequee los campos id_course e id_lesson y vuelve a intentarlo.') , res );
+        const { id_course , id_lesson } = req.body;
+
+        new UnmarkLessonAsCompleted( this.enrollmentRepository , this.courseRepository , this.lessonRepository ,
+                                    this.moduleRepository , this.authRepository )
+            .execute( id_course , id_lesson , user.id )
+            .then( enrollment => HandlerResponses.handleSuccess( res , enrollment, 200 ) )
+            .catch( error => HandlerResponses.handleError( error , res ) );
+    }
+
 }
