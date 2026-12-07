@@ -1,5 +1,5 @@
 import { regularExps } from "../../helpers/regular.exp";
-import { parseNonNegativeInteger } from "../../helpers/number-parsers";
+import { parsePositiveInteger } from "../../helpers/number-parsers";
 
 interface UpdateLessonDtoOptions {
     id             : string;
@@ -47,8 +47,8 @@ export class UpdateLessonDto {
 
         let parsedLessonNumber : number | undefined;
         if( lesson_number !== undefined ) {
-            parsedLessonNumber = parseNonNegativeInteger( lesson_number );
-            if( parsedLessonNumber === undefined ) return [ 'El número de lección debe ser un entero mayor o igual a 0.' , undefined];
+            parsedLessonNumber = parsePositiveInteger( lesson_number );
+            if( parsedLessonNumber === undefined ) return [ 'El número de lección debe ser un entero mayor o igual a 1.' , undefined];
         }
 
         if( [ title , description , lesson_number ].every( value => value === undefined ) ) {

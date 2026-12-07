@@ -21,6 +21,7 @@ export class ModuleMapper {
             lessons: moduleDoc.id_lessons?.map( lesson => ({
                 id: lesson._id!.toString(),
                 title: lesson.title,
+                lesson_number: lesson.lesson_number,
             }) ) || [],
             id_course: moduleDoc?.id_course.toString(),
         };

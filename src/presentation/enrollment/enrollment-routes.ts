@@ -16,6 +16,13 @@ export class EnrollmentRouter {
             enrollmentController.findAllEnrollments
         );
 
+        // Antes de '/:id_enrollment' para que el segmento extra no se coma como id.
+        router.get(
+            '/:id_enrollment/resume',
+            [ authMiddleware.validateJWT ],
+            enrollmentController.findResumeLessonForEnrollment
+        );
+
         router.get(
             '/:id_enrollment',
             [ authMiddleware.validateJWT ],

@@ -15,7 +15,6 @@ import { UpdateLessonDto } from "../../domain/dtos/lesson/update-lesson.dto";
 import { UpdateLesson } from "../../domain/use-cases/lesson/update-lesson";
 import { ModuleRepository } from "../../domain/repository/module-repository";
 import { UnitOfWork } from "../../domain/services/UnitOfWork";
-import { FindNextLessonForEnrollment } from "../../domain/use-cases/enrollment/find-next-lesson-for-enrollment";
 import { EnrollmentRepository } from "../../domain/repository";
 import { FindLessonPopulatedById } from "../../domain/use-cases/lesson/find-lesson-populated-by-id";
 import { LessonCommentRepository } from "../../domain/repository/lesson-comment-repository";
@@ -122,21 +121,6 @@ export class LessonController {
             .execute( id , user.id , user.role )
             .then( success => HandlerResponses.handleSuccess( res , success , 200 ))
             .catch( error => { console.log(error); return HandlerResponses.handleError( error , res )});
-    }
-
-    public findNextLesson = ( req : AuthenticatedRequest , res : Response ) => {
-        const { user } = req;
-        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized('El usuario debe encontrarse autenticado para obtener una inscripción en especifica.') , res );
-        
-        if( typeof req.params.id_enrollment !== 'string' || !req.params.id_enrollment ) {
-            return HandlerResponses.handleError( CustomError.badRequest( 'Debes de indicar el id de la inscripción la cual deseas obtener la próxima lección.' ) , res  );
-        }
-        
-        const { id_enrollment } = req.params;
-        new FindNextLessonForEnrollment( this.enrollmentRepository , this.lessonRepository )
-            .execute( id_enrollment , user.id )
-            .then( enrollments => HandlerResponses.handleSuccess( res , enrollments , 200 ) )
-            .catch( error => HandlerResponses.handleError( error , res ) );
     }
 
 }

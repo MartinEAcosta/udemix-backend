@@ -13,8 +13,9 @@ export interface IModulePopulatedModel {
     title   : string;
     unit    : number;
     id_lessons : {
-        _id : Types.ObjectId[];
+        _id : Types.ObjectId;
         title : string,
+        lesson_number : number,
     }[],
     id_course : Types.ObjectId;
 }

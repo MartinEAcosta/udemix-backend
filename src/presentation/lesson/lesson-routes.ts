@@ -58,13 +58,6 @@ export class LessonRouter {
         );
 
 
-        router.get(
-            '/next/:id_enrollment',
-            [ authMiddleware.validateJWT ],
-            lessonController.findNextLesson
-        );
-
-    
         return router;
     }
 }

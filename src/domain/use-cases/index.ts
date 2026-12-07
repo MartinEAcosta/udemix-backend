@@ -26,9 +26,10 @@ export * from './enrollment/enroll-user-in-course';
 export * from './enrollment/find-all-enrollments';
 export * from './enrollment/find-enrollment-populated';
 export * from './enrollment/find-enrollments-by-user-id';
-export * from './enrollment/find-next-lesson-for-enrollment';
+export * from './enrollment/find-resume-lesson-for-enrollment';
 export * from './enrollment/find-specific-enrollment';
 export * from './enrollment/mark-lesson-as-completed';
+export * from './enrollment/unmark-lesson-as-completed';
 
 // FILE
 export * from './file/delete-course-thumbnail';

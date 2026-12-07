@@ -13,10 +13,11 @@ export interface ModuleResponsePopulatedDto {
     id_course : string,
     title : string,
     unit  : number,
-    lessons : 
+    lessons :
         {
             id : string,
             title : string,
+            lesson_number : number,
         }[],
     
 }

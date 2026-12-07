@@ -12,6 +12,8 @@ import { CategoryRepository } from "../../domain/repository/category-repository"
 import { CustomError } from "../../domain/errors/custom-error";
 import { regularExps } from "../../domain/helpers/regular.exp";
 import { FindCoursesByIds } from "../../domain/use-cases/course/find-courses-by-ids";
+import { FindCourseCurriculum } from "../../domain/use-cases/course/find-course-curriculum";
+import { EnrollmentRepository, ModuleRepository } from "../../domain/repository";
 
 const COURSES_BASE_PATH = '/api/courses';
 
@@ -20,7 +22,24 @@ export class CourseController {
     constructor (
         private readonly courseRepository : CourseRepository,
         private readonly categoryRepository : CategoryRepository,
+        private readonly moduleRepository : ModuleRepository,
+        private readonly enrollmentRepository : EnrollmentRepository,
     ){ }
+
+    public findCourseCurriculum = ( req : AuthenticatedRequest , res : Response ) => {
+        const { user } = req;
+        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized('Debes estar autenticado para ver el contenido de un curso.') , res );
+
+        if( typeof req.params.id_course !== 'string' || !regularExps.isValidId.test( req.params.id_course ) ) {
+            return HandlerResponses.handleError( CustomError.badRequest('Debes indicar un id de curso valido.') , res );
+        }
+        const { id_course } = req.params;
+
+        new FindCourseCurriculum( this.courseRepository , this.moduleRepository , this.enrollmentRepository )
+            .execute( id_course , user.id , user.role )
+            .then( curriculum => HandlerResponses.handleSuccess( res , curriculum , 200 ) )
+            .catch( error => HandlerResponses.handleError( error , res ) );
+    }
 
     public findAllCourses = ( req : Request , res : Response ) => {
         const [ filterError , courseFilter ] = CourseFilterDto.create( req.query );

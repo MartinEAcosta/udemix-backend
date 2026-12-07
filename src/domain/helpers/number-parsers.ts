@@ -20,3 +20,9 @@ export const parseNonNegativeInteger = ( value : unknown ) : number | undefined 
     const parsed = parseNonNegativeNumber( value );
     return parsed !== undefined && Number.isInteger( parsed ) ? parsed : undefined;
 }
+
+/** Entero >= 1. `lesson_number` lo usa porque la numeración de lecciones arranca en 1, no en 0. */
+export const parsePositiveInteger = ( value : unknown ) : number | undefined => {
+    const parsed = parseNonNegativeInteger( value );
+    return parsed !== undefined && parsed >= 1 ? parsed : undefined;
+}

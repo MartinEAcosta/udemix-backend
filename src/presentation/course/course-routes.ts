@@ -23,6 +23,14 @@ export class CourseRouter {
           courseController.findCoursesByIds
         );
 
+        // Árbol del curso con el progreso del alumno: una sola llamada y el front calcula
+        // next/prev con los `position`. Antes de '/:id' para que el segmento no se coma como id.
+        router.get(
+          '/:id_course/curriculum',
+          [ authMiddleware.validateJWT ],
+          courseController.findCourseCurriculum
+        );
+
         router.get(
           '/:id',
           courseController.findCourseById
