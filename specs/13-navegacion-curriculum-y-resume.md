@@ -1,6 +1,6 @@
 # SPEC 13 — Navegación del curso: curriculum con progreso y lección de reanudación
 
-> **Status:** Borrador
+> **Status:** Aprobado
 > **Depende de:** SPEC 10 (`last_lesson` y `calculateEnrollmentProgress`)
 > **Fecha:** 2026-12-03
 > **Objetivo:** Que el front arme toda la navegación de un curso con una sola llamada —el curriculum ordenado con el progreso del alumno— y que exista un punto de reanudación confiable por inscripción.
@@ -43,7 +43,7 @@ Este spec adopta ese reparto: un endpoint de curriculum, un endpoint de reanudac
 - Bloqueo secuencial / prerrequisitos (`is_locked`).
 - Duración por lección y tiempo restante del curso (no existe el dato).
 - Escribir `last_lesson` / `last_accessed_at` al **abrir** una lección (hoy sólo los escribe el marcado del spec 10).
-- Renumerar las lecciones ya creadas con base 0.
+- Un script de renumeración de las lecciones ya creadas con base 0: Martin corrige esos datos a mano, fuera del código.
 - Un endpoint de reordenamiento de lecciones.
 - Tocar `GET /api/modules/course/detailed/:id_course`, que es la vitrina pública.
 
@@ -57,6 +57,8 @@ Es el corazón del spec: las dos lecturas se construyen sobre lo mismo, para que
 
 - **Lista ordenada**: aplanado de `moduleRepository.findModulesByCourseIdPopulated( id_course )`, que ya ordena módulos por `unit` asc y lecciones por `lesson_number` asc. **No** se usa `findAllLessonsPopulatedByCourseId`: ese filtra por `id_course` e incluye lecciones que no pertenecen a ningún módulo (las que deja `DeleteModule` hoy, ver spec 11). Una lección huérfana no se muestra en el curriculum, así que tampoco puede ser la lección sugerida: si no, el resume devolvería para siempre una pendiente que el alumno no puede ver ni completar.
 - **Progreso**: `calculateEnrollmentProgress` del spec 10, sin duplicar el conteo. Por eso ese helper no lanza con `total === 0`: acá un curso sin lecciones responde 200 con progreso 0.
+
+El orden de la playlist es **`(unit, lesson_number)`**, no `lesson_number` global: el módulo agrupa y manda, y `lesson_number` ordena dentro del módulo. Con rangos prolijos (módulo 1 = lecciones 1-5, módulo 2 = 6-10) las dos lecturas coinciden; se separan cuando los números se cruzan, y ahí gana la agrupación. El caso que lo decide es que `CreateLesson` numera con `max + 1` **del curso entero**: una lección agregada a un módulo viejo se lleva el número más alto, así que con orden global sonaría al final del curso en vez de dentro de su módulo. Consecuencia: `position` siempre crece de arriba hacia abajo en el árbol que ve el alumno, y `position + 1 == lesson_number` **no** es una invariante — coincide sólo con numeración contigua y rangos alineados.
 - **Elección de la lección de reanudación**: `pickResumeLesson`, usado tanto por el endpoint de resume como por el campo `resume_lesson_id` del curriculum.
 
 ```ts
@@ -147,7 +149,9 @@ nextLessonNumber( lessons : { lesson_number : number }[] ) : number
 - `seed.ts` lo usa también, con lo que queda alineado por construcción en lugar de por coincidencia.
 - `UpdateLessonDto` valida `lesson_number` con un `parsePositiveInteger` nuevo en `src/domain/helpers/number-parsers.ts`: hoy usa `parseNonNegativeInteger`, que acepta `0`. Editar el número sigue permitido.
 
-Base **1** en todo el sistema. Los cursos ya creados por la API conservan su lección 0 y **no se renumeran**: el resume y el curriculum se posicionan en la lista ordenada, así que una base 0 o con huecos funciona igual. Queda como dato inconsistente tolerado.
+Base **1** en todo el sistema, también en los datos: Martin corrige a mano las lecciones `0` que ya existen, así que después de este spec ningún curso tiene una lección numerada `0`. No se escribe un script de migración.
+
+Igual el helper no asume eso: `nextLessonNumber` devuelve `Math.max( highest + 1 , 1 )`, de modo que una base vieja sin corregir (o un dump) no rompe nada, y el resume y el curriculum se posicionan en la lista ordenada, no en el número.
 
 ## Archivos
 
@@ -216,15 +220,16 @@ Cada paso deja el sistema compilando.
 - **Navegación libre, sin `is_locked`** (decidido por Martin): la primera pendiente es una sugerencia. Un bloqueo secuencial, además, podría re-bloquear lecciones ya vistas cuando el alumno desmarca una del medio.
 - **Posición en la lista ordenada en lugar de aritmética sobre `lesson_number`**: mata de una vez el problema de la base 0 vs 1 y el de los huecos, que son la causa de los 404 actuales.
 - **Fuente única = módulos populados**, compartiendo `pickResumeLesson` y `calculateEnrollmentProgress` entre los dos endpoints: si cada lectura contara por su cuenta, el progreso y la lección sugerida se contradirían.
-- **`position` global en la respuesta**: el front no tiene que reordenar ni conocer la regla de orden.
+- **`position` global en la respuesta**: el front no tiene que reordenar ni conocer la regla de orden. Es un campo derivado y en parte redundante (el índice del array aplanado da lo mismo), y se expone igual por dos motivos: el endpoint de resume devuelve `position` para una lección **sin** el curriculum, y evita que alguien calcule el índice como `lesson_number - 1`, que falla con huecos.
+- **El orden lo manda `(unit, lesson_number)`, no `lesson_number` global** (decidido por Martin, que hasta ahora usaba `lesson_number` como orden de playlist): la agrupación por módulo gana. Descartado renumerar el curso al insertar una lección en un módulo viejo —haría coincidir las dos lecturas— porque es una escritura masiva en transacción que además choca con el índice único `{ id_course, lesson_number }` si no se aplica en orden inverso.
 - **Numeración centralizada con base 1** (decidido por Martin): una sola autoridad (`nextLessonNumber`) para `CreateLesson` y el seed. Base 1 porque ya es la del seed y la que espera un humano.
-- **Los datos viejos no se renumeran** (decidido por Martin): el diseño ya no depende de la base, así que un script de migración no compra nada.
+- **Los `lesson_number` 0 existentes se corrigen a mano, sin script** (decidido por Martin): son pocas bases, y después de la corrección ninguna lección queda en `0`. El helper conserva igual el piso en 1 como red de seguridad, porque cuesta una línea y cubre una base sin corregir.
 - **`lesson_number` sigue editable por `PUT`** (decidido por Martin): es la única forma que tiene el profesor de reordenar. Un endpoint de reordenamiento en transacción sería lo correcto y queda para otro spec.
 
 ## Riesgos
 
 - El frontend que llame a `GET /api/lessons/next/:id_enrollment` se rompe hasta migrar a `/api/enrollments/:id_enrollment/resume` y al curriculum. Mismo riesgo asumido en los specs 08 y 10.
-- Los cursos creados por la API antes de este spec conservan su lección 0 y sus huecos: el dato queda mezclado (unos cursos base 0, otros base 1). El diseño lo tolera, los reportes que miren `lesson_number` crudo no.
+- La corrección de los `lesson_number` 0 es manual, así que depende de que se haga en cada base (dev, la del seminario, cualquier dump que se restaure). Si alguna queda sin corregir, el diseño sigue funcionando —posición en la lista, no aritmética— pero los reportes que lean `lesson_number` crudo verán numeraciones mezcladas. Los huecos por lecciones borradas quedan de todas formas: son esperados.
 - Dos `POST /api/lessons` concurrentes sobre el mismo curso pueden calcular el mismo `nextLessonNumber` y chocar con el índice único `{ id_course, lesson_number }` → error 500 en uno de los dos. Ya pasa hoy; queda anotado sin resolver (la salida sería un contador en el curso con `$inc`).
 - `lesson_number` editable permite duplicados (que el índice único rechaza) y saltos. El spec los tolera, no los previene.
 - Sin `duration` por lección, el front no puede mostrar tiempos ni estimar lo que falta: el progreso es por cantidad de lecciones.

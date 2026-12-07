@@ -9,6 +9,7 @@ import { LessonModel } from "./models/lesson.model";
 import { EnrollmentModel } from "./models/enrollment.model";
 import { PaymentModel } from "./models/payment.model";
 import { FileModel } from "./models/file.model";
+import { nextLessonNumber } from "../../domain/helpers/lesson-numbering";
 
 // Contraseña fija para todos los usuarios seed: Password123!
 const SEED_PASSWORD = 'Password123!';
@@ -165,11 +166,13 @@ const seedLessons = async ( courses : Awaited<ReturnType<typeof seedCourses>> , 
 
     courses.forEach( ( course , courseIndex ) => {
         const courseModules = modules.slice( courseIndex * MODULE_TITLES.length , courseIndex * MODULE_TITLES.length + MODULE_TITLES.length );
-        let lessonNumber = 1;
+        // Mismo helper que CreateLesson: el seed y la API numeran igual por construcción.
+        const courseLessons : { lesson_number : number }[] = [];
 
         courseModules.forEach( ( courseModule ) => {
             for ( let i = 1 ; i <= LESSONS_PER_MODULE ; i++ ) {
                 const video = videoFiles[ videoIndex++ ];
+                const lessonNumber = nextLessonNumber( courseLessons );
 
                 lessonsToInsert.push({
                     id_course: course._id,
@@ -180,7 +183,7 @@ const seedLessons = async ( courses : Awaited<ReturnType<typeof seedCourses>> , 
                     lesson_number: lessonNumber,
                 });
 
-                lessonNumber++;
+                courseLessons.push({ lesson_number : lessonNumber });
             }
         });
     });

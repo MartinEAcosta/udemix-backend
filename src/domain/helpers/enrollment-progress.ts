@@ -1,4 +1,8 @@
-import { ModuleEntity } from "../entities/module.entity";
+
+/** Lo único que el cálculo necesita de un módulo: los ids de sus lecciones. */
+export interface ModuleLessons {
+    lessons : string[];
+}
 
 export interface EnrollmentProgress {
     progress          : number;
@@ -20,7 +24,7 @@ export interface EnrollmentProgress {
  * No lanza con un curso sin lecciones (`total === 0`): devuelve progreso 0. El 400 lo tiran los
  * use-cases de escritura, porque la lectura del curriculum necesita responder un curso vacío.
  */
-export const calculateEnrollmentProgress = ( completed_lessons : string[] , modules : ModuleEntity[] ) : EnrollmentProgress => {
+export const calculateEnrollmentProgress = ( completed_lessons : string[] , modules : ModuleLessons[] ) : EnrollmentProgress => {
 
     const courseLessons = new Set( modules.flatMap( module => module.lessons ) );
     const total = courseLessons.size;

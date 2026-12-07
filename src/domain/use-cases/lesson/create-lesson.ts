@@ -7,6 +7,7 @@ import { UploadFileDto } from "../../dtos/file/file.dto";
 import { FileRepository } from "../../repository/file-repository";
 import { ModuleRepository } from "../../repository/module-repository";
 import { UnitOfWork } from "../../services/UnitOfWork";
+import { nextLessonNumber } from "../../helpers/lesson-numbering";
 
 interface CreateLessonUseCase {
     execute( createLessonDto : CreateLessonDto , id_user : string , file ?: UploadFileDto  ) : Promise<LessonEntity>;
@@ -34,17 +35,17 @@ export class CreateLesson implements CreateLessonUseCase {
         if( module.id_course != id_course ) throw CustomError.badRequest('El modulo al que intentas asignar la lección no pertenece al curso en cuestion.')
 
         const arrayLessons = await this.lessonRepository.findAllLessonsByCourseId( id_course );
-        const lastLesson = arrayLessons.pop();
         const { lesson_number , ...rest } = createLessonDto;
 
         return await this.unitOfWork.startTransaction<LessonEntity>( async ( ts ) => {
 
             const lessonResponse = await this.lessonRepository.createLesson(
-                { 
+                {
                     ...rest,
-                    lesson_number : lastLesson ? lastLesson.lesson_number+1 : 0,
+                    // Única autoridad del número: el mismo helper que usa el seed.
+                    lesson_number : nextLessonNumber( arrayLessons ),
                 },
-                ts 
+                ts
             );
 
             const hasAdded = await this.moduleRepository.addLessonToModule( lessonResponse.id , module , ts );

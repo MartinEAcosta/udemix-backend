@@ -15,6 +15,7 @@ import { UnmarkLessonAsCompleted } from "../../domain/use-cases/enrollment/unmar
 import { LessonRepository, ModuleRepository } from "../../domain/repository";
 import { FindSpecificEnrollment } from "../../domain/use-cases/enrollment/find-specific-enrollment";
 import { FindEnrollmentPopulatedById } from "../../domain/use-cases/enrollment/find-enrollment-populated";
+import { FindResumeLessonForEnrollment } from "../../domain/use-cases/enrollment/find-resume-lesson-for-enrollment";
 
 
 export class EnrollmentController{
@@ -51,6 +52,21 @@ export class EnrollmentController{
         new FindEnrollmentPopulatedById( this.enrollmentRepository )
             .execute( id_enrollment , user.id , user.role )
             .then( enrollment => HandlerResponses.handleSuccess( res , enrollment , 200 ) )
+            .catch( error => HandlerResponses.handleError( error , res ) );
+    }
+
+    public findResumeLessonForEnrollment = ( req : AuthenticatedRequest , res : Response ) => {
+        const { user } = req;
+        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized('El usuario debe encontrarse autenticado para reanudar un curso.') , res );
+
+        if( typeof req.params.id_enrollment !== 'string' || !req.params.id_enrollment ) {
+            return HandlerResponses.handleError( CustomError.badRequest('Debes indicar el id de la inscripción que querés reanudar.'), res);
+        }
+        const { id_enrollment } = req.params;
+
+        new FindResumeLessonForEnrollment( this.enrollmentRepository , this.moduleRepository , this.lessonRepository )
+            .execute( id_enrollment , user.id )
+            .then( resume => HandlerResponses.handleSuccess( res , resume , 200 ) )
             .catch( error => HandlerResponses.handleError( error , res ) );
     }
 
