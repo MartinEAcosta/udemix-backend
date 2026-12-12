@@ -1,6 +1,6 @@
 # SPEC 14 — Propagación de errores de `fromObject`: error tipado, origen en la respuesta y listas tolerantes
 
-> **Status:** Borrador
+> **Status:** Aprobado
 > **Depende de:** —
 > **Fecha:** 2026-12-12
 > **Objetivo:** Que una invariante de entidad que falla al hidratar un documento persistido lance un error tipado con stack, deje en el log la entidad, el campo y el `_id`, y devuelva en el 500 de qué entidad y campo salió — sin filtrar datos de la base.
