@@ -8,7 +8,7 @@ export class ModuleMapper {
             id: moduleDoc._id!.toString(),
             title: moduleDoc.title,
             unit: moduleDoc.unit,
-            lessons: moduleDoc.id_lessons.map( lesson => lesson.toString() ),
+            lessons: moduleDoc.id_lessons.map( lesson => lesson.toString() ) || [],
             id_course: moduleDoc?.id_course.toString(),
         };
     }

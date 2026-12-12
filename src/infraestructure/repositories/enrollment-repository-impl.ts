@@ -5,6 +5,7 @@ import { EnrollmentDatasource } from '../../domain/datasources/enrollment-dataso
 import { EnrollmentDetailedResponseDTO } from "../../domain/dtos/enrollment/enrollment.response.dto";
 import { UpdateEnrollmentDto } from "../../domain/dtos/enrollment/update-enrollment.dto";
 import { TransactionSession } from "../../domain/services/UnitOfWork";
+import { mapSkippingInvalid } from "../helpers/map-skipping-invalid";
 
 
 export class EnrollmentRepositoryImpl implements EnrollmentRepository {
@@ -18,7 +19,7 @@ export class EnrollmentRepositoryImpl implements EnrollmentRepository {
 
             const enrollments = await this.enrollmentDatasource.findAllEnrollments();
 
-            return enrollments.map( enrollment => EnrollmentEntity.fromObject( enrollment ));
+            return mapSkippingInvalid( enrollments , EnrollmentEntity.fromObject , 'findAllEnrollments' );
         }
         catch( error ){
             throw error;

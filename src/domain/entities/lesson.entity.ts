@@ -1,3 +1,4 @@
+// TODO : ¿duration_minutes?? o qe alternativa
 
 interface LessonEntityOptions{
     id            : string,
@@ -32,7 +33,7 @@ export class LessonEntity {
         this.title = title;
         this.description = description;
         this.lesson_number = lesson_number;
-        this.uploaded_at = new Date();
+        this.uploaded_at = uploaded_at;
     }
 
     static fromObject( object : { [ key : string ] : any } ) {
@@ -42,6 +43,7 @@ export class LessonEntity {
         if( !id_course ) throw 'Debes asignar un curso a la lección.';
         if( !id_module ) throw 'Debes asignar la lección a un modulo.';
         if( !title ) throw 'Debes asignar un titulo a la lección.';
+        if( !uploaded_at ) throw 'Debes asignar la fecha de subida de la lección.';
         
         return new LessonEntity({
             id, id_course, id_file , id_module , title, description, 

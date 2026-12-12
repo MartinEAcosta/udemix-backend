@@ -61,7 +61,11 @@ export class LessonRepositoryImpl implements LessonRepository {
     async findAllLessonsByCourseId( course_id : string ) : Promise<LessonEntity[]> {
         try{
             const lessons = await this.lessonDatasource.findAllLessonsByCourseId( course_id );
-            
+
+            // Sin `mapSkippingInvalid` a propósito: estas lecciones componen el total
+            // que el front lee para calcular el progreso. Descartar una no da una
+            // respuesta parcial, da una incorrecta —`total_lessons` baja y todos los
+            // porcentajes se corren en silencio—. Acá fallar fuerte es lo correcto.
             return lessons.map( lesson => LessonEntity.fromObject( lesson ) );
         }
         catch( error ){

@@ -24,7 +24,7 @@ export class UserEntity {
     public role : UserRole;
     public password : string | null;
     public balance : number;
-    public id_file : string;
+    public id_file : string | null;
     public avatar_url : string | null;
 
     private constructor( options : UserEntityOptions ){
@@ -37,7 +37,7 @@ export class UserEntity {
         this.role = role ?? 'student';
         this.password = password ?? null;
         this.balance = balance ?? 0;
-        this.id_file = id_file ?? '';
+        this.id_file = id_file ?? null;
         this.avatar_url = avatar_url ?? null;
     }
 
