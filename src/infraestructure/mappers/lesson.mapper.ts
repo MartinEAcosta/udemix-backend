@@ -27,7 +27,7 @@ export class LessonMapper {
                 resource_type: lessonDoc.id_file.resource_type ?? null,
                 extension : lessonDoc.id_file.extension,
             }
-            : { id: null, url: null , resource_type : null , extension : null },
+            : null,
             id_module     : lessonDoc.id_module.toString(),
             title         : lessonDoc.title,
             description   : lessonDoc.description,

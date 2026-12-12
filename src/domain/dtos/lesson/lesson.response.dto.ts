@@ -13,7 +13,7 @@ export interface LessonResponseDto {
 export interface LessonResponsePopulateDto {
     id            : string,
     id_course     : string,
-    file          : FilePopulatedDto,
+    file          : FilePopulatedDto | null,
     id_module     : string,
     title         : string,
     description   : string,

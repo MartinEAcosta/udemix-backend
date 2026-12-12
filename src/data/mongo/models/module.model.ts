@@ -1,4 +1,5 @@
 import mongoose, { Schema, Types } from "mongoose";
+import { ResourceValidTypes } from "../../../domain/dtos";
 
 export interface IModuleModel {
     _id     : Types.ObjectId; 
@@ -16,6 +17,7 @@ export interface IModulePopulatedModel {
         _id : Types.ObjectId;
         title : string,
         lesson_number : number,
+        resource_type : ResourceValidTypes | null,
     }[],
     id_course : Types.ObjectId;
 }

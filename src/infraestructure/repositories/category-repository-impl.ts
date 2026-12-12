@@ -2,6 +2,7 @@ import { CategoryDatasource } from "../../domain/datasources/category-datasource
 import { CreateCategoryDto } from "../../domain/dtos/category/create-category-dto";
 import { CategoryEntity } from "../../domain/entities/category.entity";
 import { CategoryRepository } from "../../domain/repository/category-repository";
+import { mapSkippingInvalid } from "../helpers/map-skipping-invalid";
 
 
 export class CategoryRepositoryImpl implements CategoryRepository {
@@ -14,7 +15,7 @@ export class CategoryRepositoryImpl implements CategoryRepository {
         try{
             const categories = await this.categoryDatasource.findAllCategories();
             
-            return categories.map( category => CategoryEntity.fromObject( category ) );
+            return mapSkippingInvalid( categories , CategoryEntity.fromObject , 'findAllCategories' );
         }
         catch( error ){
             throw error;

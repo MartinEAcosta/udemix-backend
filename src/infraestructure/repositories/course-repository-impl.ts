@@ -7,6 +7,7 @@ import { CreateCourseDto } from '../../domain/dtos/course/create-course.dto';
 import { UpdateCourseDto } from '../../domain/dtos/course/update-course.dto';
 import { SetCourseThumbnailDto } from '../../domain/dtos/course/set-course-thumbnail.dto';
 import { PaginatedResult, PaginationDto } from '../../domain/dtos/shared/pagination.dto';
+import { mapSkippingInvalid } from '../helpers/map-skipping-invalid';
 
 export class CourseRepositoryImpl implements CourseRepository{
 
@@ -18,8 +19,11 @@ export class CourseRepositoryImpl implements CourseRepository{
         try{
             const { items , total } = await this.courseDatasource.findAllCourses( filter , pagination );
 
+            // `total` viene del `countDocuments` de Mongo, así que puede quedar un
+            // punto arriba de los items si se descartó alguno. Es a propósito: es el
+            // total real de la query, y la paginación se calcula con él.
             return {
-                items : items.map( course => CourseEntity.fromObject( course ) ),
+                items : mapSkippingInvalid( items , CourseEntity.fromObject , 'findAllCourses' ),
                 total,
             }
         }
@@ -32,6 +36,10 @@ export class CourseRepositoryImpl implements CourseRepository{
         try{
             const courses = await this.courseDatasource.findCoursesByIds( id_courses );
 
+            // Sin tolerancia a propósito: el contrato es "dame exactamente estos ids",
+            // y `find-courses-by-ids.ts:19` rechaza la request si faltan. Descartar un
+            // item acá sólo cambiaría el 500 por un 400 que miente ("no se ha
+            // encontrado" cuando en realidad existe pero está inconsistente).
             return courses.map( CourseEntity.fromObject );
         }
         catch( error ){

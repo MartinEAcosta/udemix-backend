@@ -5,6 +5,7 @@ import { ModuleRepository } from '../../domain/repository/module-repository';
 import { UpdateModuleDto } from '../../domain/dtos/module/update-module.dto';
 import { TransactionSession } from '../../domain/services/UnitOfWork';
 import { ModuleResponsePopulatedDto } from '../../domain/dtos/module/module.response.dto';
+import { mapSkippingInvalid } from '../helpers/map-skipping-invalid';
 
 export class ModuleRepositoryImpl implements ModuleRepository{
 
@@ -60,7 +61,7 @@ export class ModuleRepositoryImpl implements ModuleRepository{
         try{
             const modules = await this.moduleDatasource.findAllModules();
 
-            return modules.map( ModuleEntity.fromObject ); 
+            return mapSkippingInvalid( modules , ModuleEntity.fromObject , 'findAllModules' );
         }
         catch(error){
             throw error;
@@ -70,7 +71,13 @@ export class ModuleRepositoryImpl implements ModuleRepository{
     async findModulesByCourseId( id_course : string ) : Promise<ModuleEntity[]> {
         try{
             const modules = await this.moduleDatasource.findModulesByCourseId( id_course );
-    
+
+            // Sin tolerancia a propósito: estos módulos componen el currículum, y el
+            // front deriva de ahí `total_lessons` y el progreso. Descartar uno no da
+            // una respuesta parcial, da una incorrecta —un total menor corre todos los
+            // porcentajes sin que nadie se entere—. Mismo criterio que
+            // `computeModuleStats` del front, que devuelve `null` antes que un total
+            // parcial.
             return modules.map( ModuleEntity.fromObject );
         }
         catch(error){
