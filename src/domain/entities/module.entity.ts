@@ -1,3 +1,4 @@
+import { EntityValidationError } from "../errors/entity-validation-error";
 
 interface ModuleOptions{
     id        : string;
@@ -27,9 +28,12 @@ export class ModuleEntity {
     static fromObject( object : { [ key : string ] : any } ) {
         const { id , title , unit , lessons, id_course } = object;
 
-        if( !title ) throw 'El titulo del modulo no puede estar vació.';
-        if( !unit ) throw 'El numero del modulo no puede ser estar vació';
-        if( !id_course ) throw 'El modulo debe estar asignado a un curso.';
+        if( !title ) throw new EntityValidationError(
+            'ModuleEntity' , 'title' , 'El titulo del modulo no puede estar vació.' , id );
+        if( !unit ) throw new EntityValidationError(
+            'ModuleEntity' , 'unit' , 'El numero del modulo no puede ser estar vació' , id );
+        if( !id_course ) throw new EntityValidationError(
+            'ModuleEntity' , 'id_course' , 'El modulo debe estar asignado a un curso.' , id );
 
         return new ModuleEntity({ id, title , unit ,lessons , id_course});
     }

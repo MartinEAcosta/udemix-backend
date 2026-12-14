@@ -80,8 +80,15 @@ export class EntityValidationError extends Error {
     get source() : string {
         return `${ this.entity }.${ this.field }`;
     }
+
+    /** Línea de log. La comparten `handleError` y `mapSkippingInvalid`. NO se expone al cliente. */
+    get logLine() : string {
+        return `[EntityValidationError] ${ this.source } (id: ${ this.document_id ?? 'desconocido' }): ${ this.message }`;
+    }
 }
 ```
+
+`logLine` vive en la clase y no en cada llamador porque el error se loguea desde **dos** caminos que nunca se cruzan: `handleError`, cuando llega al borde HTTP, y `mapSkippingInvalid`, cuando el item se descarta y por lo tanto nunca llega. Con el formato escrito en los dos lados, un `grep` por el prefijo encontraría sólo la mitad de los casos.
 
 `tsconfig.json` tiene `"target": "es2016"`, así que las clases se emiten nativas y `instanceof` funciona sobre una subclase de `Error` sin el ritual de `Object.setPrototypeOf`.
 
@@ -90,15 +97,16 @@ Uso en las entidades — el `message` es **textualmente el de hoy**, no se reesc
 ```ts
 static fromObject( object : { [ key : string ] : any } ) {
     const { id , id_course , id_module , title , ... } = object;
-    const id_document = object._id ?? id;
 
     if( !id_course ) throw new EntityValidationError(
-        'LessonEntity' , 'id_course' , 'Debes asignar un curso a la lección.' , id_document );
+        'LessonEntity' , 'id_course' , 'Debes asignar un curso a la lección.' , id );
     if( !title )     throw new EntityValidationError(
-        'LessonEntity' , 'title' , 'Debes asignar un titulo a la lección.' , id_document );
+        'LessonEntity' , 'title' , 'Debes asignar un titulo a la lección.' , id );
     ...
 }
 ```
+
+El cuarto argumento es el `id` que ya se destructura, sin `?? object._id`: **todos** los datasources devuelven salida de mapper (`UserMapper.fromUserResponseDto`, `PaymentMapper.fromPaymentResponseDto`, …), y los mappers emiten `id`, nunca `_id`. Leer `_id` primero sería una rama que no se evalúa nunca. Si alguna vez entra un documento crudo por un camino que saltee el mapper, el log va a decir `desconocido` y hay que volver acá — es el precio de no arrastrar código muerto.
 
 `entity` es el nombre de la clase como string literal, no `this.constructor.name`: `fromObject` es estático y el valor tiene que sobrevivir a una minificación.
 
@@ -128,10 +136,7 @@ static handleError = ( error : unknown , res : Response ) => {
     }
 
     if( error instanceof EntityValidationError ) {
-        console.error(
-            `[EntityValidationError] ${ error.source } (_id: ${ error.document_id ?? 'desconocido' }): ${ error.message }`,
-            error.stack,
-        );
+        console.error( error.logLine , error.stack );
 
         return res.status( 500 ).json({
             ok     : false,
@@ -190,7 +195,23 @@ Los tres sitios que fallan llevan un comentario que dice por qué, para que nadi
 
 `findAllCourses` devuelve `{ items , total }`, y `total` viene del `countDocuments` de Mongo. Si se descarta un item, `total` queda un punto arriba de `items.length`. Es a propósito: `total` es el total real de la query y la paginación se calcula con él — si se lo bajara, la última página mentiría.
 
-`mapSkippingInvalid` loguea hoy `( item as { _id ?: unknown } )?._id`, pero los datasources devuelven **salida de mapper**, no documentos crudos (`CategoryDatasourceImpl.findAllCategories` ya pasó por `CategoryMapper`), y los mappers emiten `id`, no `_id`. O sea que el log dice `_id: desconocido` **siempre**. Pasa a leer `id ?? _id`.
+`mapSkippingInvalid` loguea hoy `( item as { _id ?: unknown } )?._id`, pero los datasources devuelven **salida de mapper**, no documentos crudos (`CategoryDatasourceImpl.findAllCategories` ya pasó por `CategoryMapper`), y los mappers emiten `id`, no `_id`. O sea que el log dice `_id: desconocido` **siempre**. Pasa a leer `id ?? _id`, y la etiqueta pasa de `_id:` a `id:` porque ahora lee cualquiera de las dos.
+
+A diferencia de las entidades, acá `_id` **se conserva** como segunda opción: el helper es genérico, recibe `TSource[]` sin saber de dónde viene, y no puede afirmar lo que sí se puede afirmar de un `fromObject`.
+
+Además el `catch` se parte en dos, para que el item descartado también deje la línea con prefijo:
+
+```ts
+if( error instanceof EntityValidationError ){
+    console.error( `${ context }: documento descartado. ${ error.logLine }` , error.stack );
+    continue;
+}
+
+const { id , _id } = ( item ?? {} ) as { id ?: unknown , _id ?: unknown };
+console.error( `${ context }: documento descartado (id: ${ id ?? _id ?? 'desconocido' }).` , error );
+```
+
+La rama genérica queda para cualquier otro fallo del mapeo (un `TypeError` del propio `mapItem`), que no sabe de qué documento salió y por eso necesita leer el id del item.
 
 ## Archivos
 

@@ -1,4 +1,5 @@
 import { CourseOwnerResponseDto } from "../dtos/course/course.responses";
+import { EntityValidationError } from "../errors/entity-validation-error";
 
 interface CourseEntityOptions {
     id : string;
@@ -66,12 +67,18 @@ export class CourseEntity {
         const { id , title, description, id_category, category_name, thumbnail_url, id_file,
                  id_owner , price , capacity = undefined , current_enrolled = 0 , owner = null } = object;
 
-        if( !title ) throw 'El titulo es requerido.';
-        if( !description ) throw 'La descripción es requerida.';
-        if( !id_owner ) throw 'El creador del curso es requerido.';
-        if( !id_category ) throw 'La categoría es requerida.';
-        if( !category_name ) throw 'El nombre de la categoría es requerido.';
-        if( price === null || price === undefined ) throw 'El precio es requerido.';
+        if( !title ) throw new EntityValidationError(
+            'CourseEntity' , 'title' , 'El titulo es requerido.' , id );
+        if( !description ) throw new EntityValidationError(
+            'CourseEntity' , 'description' , 'La descripción es requerida.' , id );
+        if( !id_owner ) throw new EntityValidationError(
+            'CourseEntity' , 'id_owner' , 'El creador del curso es requerido.' , id );
+        if( !id_category ) throw new EntityValidationError(
+            'CourseEntity' , 'id_category' , 'La categoría es requerida.' , id );
+        if( !category_name ) throw new EntityValidationError(
+            'CourseEntity' , 'category_name' , 'El nombre de la categoría es requerido.' , id );
+        if( price === null || price === undefined ) throw new EntityValidationError(
+            'CourseEntity' , 'price' , 'El precio es requerido.' , id );
     
         return new CourseEntity(
             { 

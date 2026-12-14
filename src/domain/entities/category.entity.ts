@@ -1,3 +1,4 @@
+import { EntityValidationError } from "../errors/entity-validation-error";
 
 interface CategoryOptions {
     id   : string,
@@ -21,8 +22,10 @@ export class CategoryEntity {
     static fromObject = ( object: { [ key: string ] : any } ) : CategoryEntity => {
         const { id , name , slug } = object;
 
-        if( !name ) throw 'El nombre de la categoria es requerido.';
-        if( !slug ) throw 'El slug de la categoria es requerido.';
+        if( !name ) throw new EntityValidationError(
+            'CategoryEntity' , 'name' , 'El nombre de la categoria es requerido.' , id );
+        if( !slug ) throw new EntityValidationError(
+            'CategoryEntity' , 'slug' , 'El slug de la categoria es requerido.' , id );
 
         return new CategoryEntity( { id , name , slug } ); 
     }

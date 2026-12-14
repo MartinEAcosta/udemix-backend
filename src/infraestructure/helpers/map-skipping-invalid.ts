@@ -18,6 +18,8 @@
  * porcentajes de progreso sin que nadie lo note). En esos casos fallar fuerte es lo
  * correcto.
  */
+import { EntityValidationError } from "../../domain/errors/entity-validation-error";
+
 export const mapSkippingInvalid = <TSource, TResult>(
     items   : TSource[],
     mapItem : ( item : TSource ) => TResult,
@@ -30,8 +32,21 @@ export const mapSkippingInvalid = <TSource, TResult>(
             mapped.push( mapItem( item ) );
         }
         catch( error ){
-            const id = ( item as { _id ?: unknown } )?._id;
-            console.error( `${ context }: documento descartado (_id: ${ id ?? 'desconocido' }).` , error );
+            // Un item descartado nunca llega a `handleError`, así que esta es la única
+            // línea de log que va a existir: lleva el mismo prefijo `logLine` que el
+            // borde HTTP, para que un grep por `[EntityValidationError]` encuentre los
+            // dos caminos y no la mitad.
+            if( error instanceof EntityValidationError ){
+                console.error( `${ context }: documento descartado. ${ error.logLine }` , error.stack );
+                continue;
+            }
+
+            // Cualquier otro fallo del mapeo (un `TypeError` del propio `mapItem`) no
+            // sabe de qué documento salió, así que el id se lee del item. `id` primero
+            // y `_id` como red: los datasources devuelven salida de mapper y los mappers
+            // emiten `id`, pero este helper es genérico y no puede asumirlo.
+            const { id , _id } = ( item ?? {} ) as { id ?: unknown , _id ?: unknown };
+            console.error( `${ context }: documento descartado (id: ${ id ?? _id ?? 'desconocido' }).` , error );
         }
     }
 

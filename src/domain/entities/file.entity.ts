@@ -1,4 +1,5 @@
 import { ResourceValidTypes } from "../dtos/file/file.dto";
+import { EntityValidationError } from "../errors/entity-validation-error";
 
 export const FOLDERS = [ 'course', 'lesson', 'user' ] as const;
 
@@ -40,8 +41,9 @@ export class FileEntity {
 
     static fromObject = ( object: { [ key: string ] : any } ) : FileEntity => {
         const { id  , public_id, url, folder, size, extension , resource_type  } = object;
-        
-        if( size === null || size === undefined ) throw 'El tamaño del archivo es requerido.';
+
+        if( size === null || size === undefined ) throw new EntityValidationError(
+            'FileEntity' , 'size' , 'El tamaño del archivo es requerido.' , id );
 
         return new FileEntity({
             id        : id,

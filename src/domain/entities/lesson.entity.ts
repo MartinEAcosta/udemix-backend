@@ -1,5 +1,7 @@
 // TODO : ¿duration_minutes?? o qe alternativa
 
+import { EntityValidationError } from "../errors/entity-validation-error";
+
 interface LessonEntityOptions{
     id            : string,
     id_course     : string,
@@ -40,10 +42,14 @@ export class LessonEntity {
         const { id, id_course , id_file , id_module , title, description ,
                  lesson_number, uploaded_at } = object;
 
-        if( !id_course ) throw 'Debes asignar un curso a la lección.';
-        if( !id_module ) throw 'Debes asignar la lección a un modulo.';
-        if( !title ) throw 'Debes asignar un titulo a la lección.';
-        if( !uploaded_at ) throw 'Debes asignar la fecha de subida de la lección.';
+        if( !id_course ) throw new EntityValidationError(
+            'LessonEntity' , 'id_course' , 'Debes asignar un curso a la lección.' , id );
+        if( !id_module ) throw new EntityValidationError(
+            'LessonEntity' , 'id_module' , 'Debes asignar la lección a un modulo.' , id );
+        if( !title ) throw new EntityValidationError(
+            'LessonEntity' , 'title' , 'Debes asignar un titulo a la lección.' , id );
+        if( !uploaded_at ) throw new EntityValidationError(
+            'LessonEntity' , 'uploaded_at' , 'Debes asignar la fecha de subida de la lección.' , id );
         
         return new LessonEntity({
             id, id_course, id_file , id_module , title, description, 
