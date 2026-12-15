@@ -1,3 +1,5 @@
+import { EntityValidationError } from "../errors/entity-validation-error";
+
 export const TEACHER_REQUEST_STATUSES = ['pending', 'approved', 'rejected'] as const;
 export const EXPERIENCE_LEVELS = ['none', 'informal', 'teacher'] as const;
 
@@ -68,16 +70,24 @@ export class TeacherRequestEntity {
             course_title , course_summary , created_at , portfolio_url , reviewed_at , rejection_reason
         } = object;
 
-        if( !id_user ) throw 'El id del usuario es requerido.';
-        if( !about_you ) throw 'Debes contarnos sobre vos.';
-        if( !Array.isArray( category_ids ) || category_ids.length === 0 ) throw 'Debes seleccionar al menos una categoría.';
-        if( !isExperienceLevel( experience_level ) ) throw 'Debes indicar tu nivel de experiencia.';
-        if( !course_title ) throw 'Debes adjuntar un posible titulo que usarias para un curso.';
-        if( !course_summary ) throw 'Debes adjuntar una descripción sobre los contenidos a enseñar.';
-        if( !created_at ) throw 'La fecha de creación de la solicitud es requerida.';
+        if( !id_user ) throw new EntityValidationError(
+            'TeacherRequestEntity' , 'id_user' , 'El id del usuario es requerido.' , id );
+        if( !about_you ) throw new EntityValidationError(
+            'TeacherRequestEntity' , 'about_you' , 'Debes contarnos sobre vos.' , id );
+        if( !Array.isArray( category_ids ) || category_ids.length === 0 ) throw new EntityValidationError(
+            'TeacherRequestEntity' , 'category_ids' , 'Debes seleccionar al menos una categoría.' , id );
+        if( !isExperienceLevel( experience_level ) ) throw new EntityValidationError(
+            'TeacherRequestEntity' , 'experience_level' , 'Debes indicar tu nivel de experiencia.' , id );
+        if( !course_title ) throw new EntityValidationError(
+            'TeacherRequestEntity' , 'course_title' , 'Debes adjuntar un posible titulo que usarias para un curso.' , id );
+        if( !course_summary ) throw new EntityValidationError(
+            'TeacherRequestEntity' , 'course_summary' , 'Debes adjuntar una descripción sobre los contenidos a enseñar.' , id );
+        if( !created_at ) throw new EntityValidationError(
+            'TeacherRequestEntity' , 'created_at' , 'La fecha de creación de la solicitud es requerida.' , id );
 
         const parsedStatus = status ?? 'pending';
-        if( !isTeacherRequestStatus( parsedStatus ) ) throw 'El estado de la solicitud no es válido.';
+        if( !isTeacherRequestStatus( parsedStatus ) ) throw new EntityValidationError(
+            'TeacherRequestEntity' , 'status' , 'El estado de la solicitud no es válido.' , id );
 
         return new TeacherRequestEntity({
             id,

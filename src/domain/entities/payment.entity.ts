@@ -1,3 +1,4 @@
+import { EntityValidationError } from "../errors/entity-validation-error";
 
 interface PaymentEntityOptions {
     id : string;
@@ -37,10 +38,14 @@ export class PaymentEntity {
     static fromObject = ( object: { [ key: string ] : any } ) : PaymentEntity => {
         const { id , id_user, id_courses, id_payment, amount, date, method, status } = object;
 
-        if( !id_user ) throw 'El id_user es requerido.';
-        if( !id_courses ) throw 'El id de el/los curso/s son requeridos.';
-        if( !amount ) throw 'El monto de la transacción es requerido.'
-        if( !date ) throw 'La fecha de la transacción es requerida.'
+        if( !id_user ) throw new EntityValidationError(
+            'PaymentEntity' , 'id_user' , 'El id_user es requerido.' , id );
+        if( !id_courses ) throw new EntityValidationError(
+            'PaymentEntity' , 'id_courses' , 'El id de el/los curso/s son requeridos.' , id );
+        if( !amount ) throw new EntityValidationError(
+            'PaymentEntity' , 'amount' , 'El monto de la transacción es requerido.' , id );
+        if( !date ) throw new EntityValidationError(
+            'PaymentEntity' , 'date' , 'La fecha de la transacción es requerida.' , id );
 
         return new PaymentEntity(
             {

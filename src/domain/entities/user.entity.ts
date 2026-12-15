@@ -1,3 +1,5 @@
+import { EntityValidationError } from "../errors/entity-validation-error";
+
 /** Única definición de los roles de usuario. `user.model` y las reglas de acceso la importan de acá. */
 export const USER_ROLES = [ 'student' , 'teacher' , 'admin' ] as const;
 export type UserRole = typeof USER_ROLES[number];
@@ -44,9 +46,12 @@ export class UserEntity {
     static fromObject( object : { [ key : string ] : any } ) {
         const { id , first_name , last_name , email , isEmailVerified , role , password, balance, id_file, avatar_url } = object;
 
-        if( !first_name ) throw 'El nombre es requerido.';
-        if( !last_name ) throw 'El apellido es requerido.';
-        if( !email ) throw 'El email es requerido.';
+        if( !first_name ) throw new EntityValidationError(
+            'UserEntity' , 'first_name' , 'El nombre es requerido.' , id );
+        if( !last_name ) throw new EntityValidationError(
+            'UserEntity' , 'last_name' , 'El apellido es requerido.' , id );
+        if( !email ) throw new EntityValidationError(
+            'UserEntity' , 'email' , 'El email es requerido.' , id );
 
         return new UserEntity(
             {

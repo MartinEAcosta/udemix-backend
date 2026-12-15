@@ -1,3 +1,4 @@
+import { EntityValidationError } from "../errors/entity-validation-error";
 
 interface LessonCommentEntityOptions {
     id                   : string;
@@ -60,11 +61,16 @@ export class LessonCommentEntity {
         const { id , id_lesson , id_course , id_author , id_parent , is_course_owner , content ,
                 replies_count , has_owner_reply , edited_at , deleted_at , created_at } = object;
 
-        if( !id ) throw 'El comentario no tiene id.';
-        if( !id_lesson ) throw 'El comentario debe pertenecer a una lección.';
-        if( !id_course ) throw 'El comentario debe pertenecer a un curso.';
-        if( !id_author ) throw 'El comentario debe tener un autor.';
-        if( typeof content !== 'string' ) throw 'El comentario debe tener contenido.';
+        if( !id ) throw new EntityValidationError(
+            'LessonCommentEntity' , 'id' , 'El comentario no tiene id.' , id );
+        if( !id_lesson ) throw new EntityValidationError(
+            'LessonCommentEntity' , 'id_lesson' , 'El comentario debe pertenecer a una lección.' , id );
+        if( !id_course ) throw new EntityValidationError(
+            'LessonCommentEntity' , 'id_course' , 'El comentario debe pertenecer a un curso.' , id );
+        if( !id_author ) throw new EntityValidationError(
+            'LessonCommentEntity' , 'id_author' , 'El comentario debe tener un autor.' , id );
+        if( typeof content !== 'string' ) throw new EntityValidationError(
+            'LessonCommentEntity' , 'content' , 'El comentario debe tener contenido.' , id );
 
         return new LessonCommentEntity({
             id ,

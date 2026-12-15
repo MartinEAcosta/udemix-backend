@@ -1,3 +1,4 @@
+import { EntityValidationError } from "../errors/entity-validation-error";
 
 export interface EnrollmentOptions {
     id : string,
@@ -41,8 +42,10 @@ export class EnrollmentEntity {
         const { id ,id_user , id_course , purchaseDate , progress , 
                 last_lesson , last_accessed_at , completed_lessons , completed_at } = object;
 
-        if( !id_user ) throw 'Es necesario un Usuario para realizar la inscripción.';
-        if( !id_course ) throw 'Es necesario un Curso para realizar la inscripción.';
+        if( !id_user ) throw new EntityValidationError(
+            'EnrollmentEntity' , 'id_user' , 'Es necesario un Usuario para realizar la inscripción.' , id );
+        if( !id_course ) throw new EntityValidationError(
+            'EnrollmentEntity' , 'id_course' , 'Es necesario un Curso para realizar la inscripción.' , id );
 
         return new EnrollmentEntity(
             { 

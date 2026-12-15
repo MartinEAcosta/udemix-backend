@@ -8,7 +8,7 @@ import { FileController } from "./file/file-controller";
 import { LessonController } from "./lesson/lesson-controller";
 import { ModuleController } from "./module/module.controller";
 import { AuthMiddleware, FileMiddleware, PaymentMiddleware } from "./middlewares";
-import { MailerService , Encrypter , FileStorage , PaymentService, TokenManager , UnitOfWork } from "../domain/services";
+import { MailerService , Encrypter , FileStorage , PaymentService, TokenManager , UnitOfWork, LoggerPlugin } from "../domain/services";
 import { MongooseUnitOfWork } from "../data/mongoose-unit-of-work";
 import { BcryptAdapter , CloudinaryAdapter , EmailSenderAdapter , JwtAdapter } from "../config/adapters";
 import { AuthRepository, CategoryRepository, CourseRepository, EnrollmentRepository, FileRepository , LessonRepository, ModuleRepository } from "../domain/repository";
@@ -33,11 +33,15 @@ import { LessonCommentRepositoryImpl } from "../infraestructure/repositories/les
 import { LessonCommentDatasourceImpl } from "../infraestructure/datasources/lesson-comment-datasource-impl";
 import { LessonCommentController } from "./lesson-comment/lesson-comment-controller";
 import { LessonAccessPolicy } from "../domain/policies/lesson-access-policy";
+import { WinstonAdapter } from "../config/adapters/winston.adapter";
+import { HandlerResponses } from "./helpers/handler-responses";
 
 
 export class DependencyContainer {
 
     private static instance : DependencyContainer | null = null; 
+
+    readonly responses : HandlerResponses;
 
     //* Middlewares
     readonly authMiddleware : AuthMiddleware;
@@ -81,9 +85,13 @@ export class DependencyContainer {
     readonly unitOfWork : UnitOfWork;
     readonly paymentService : PaymentService;
     readonly googleAuthClient : SocialAuthProvider;
+    readonly logger : LoggerPlugin;
     
 
     private constructor( ) {
+        this.logger = WinstonAdapter.createInstance( envs.LOG_LEVEL , envs.LOG_FORMAT )
+        this.responses = new HandlerResponses(this.logger);
+
         this.mailerService = new EmailSenderAdapter(
                                                         envs.MAILER_SERVICE,
                                                         envs.MAILER_EMAIL,
