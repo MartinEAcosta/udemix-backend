@@ -35,24 +35,25 @@ export class LessonCommentController {
         private readonly courseRepository        : CourseRepository,
         private readonly lessonAccessPolicy      : LessonAccessPolicy,
         private readonly unitOfWork              : UnitOfWork,
+        private readonly responses : HandlerResponses,
     ) { }
 
     public findLessonQuestions = ( req : AuthenticatedRequest , res : Response ) => {
         const { user } = req;
-        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized( 'Debes estar autenticado para ver los comentarios.' ) , res );
+        if( !user ) return this.responses.handleError( CustomError.unauthorized( 'Debes estar autenticado para ver los comentarios.' ) , res );
 
         const { id_lesson } = req.params;
-        if( !isValidId( id_lesson ) ) return HandlerResponses.handleError( CustomError.badRequest( 'El id de la lección no es válido.' ) , res );
+        if( !isValidId( id_lesson ) ) return this.responses.handleError( CustomError.badRequest( 'El id de la lección no es válido.' ) , res );
 
         const [ filterError , filter ] = LessonCommentFilterDto.create( req.query );
-        if( filterError ) return HandlerResponses.handleError( CustomError.badRequest( filterError ) , res );
+        if( filterError ) return this.responses.handleError( CustomError.badRequest( filterError ) , res );
 
         const [ paginationError , pagination ] = PaginationDto.create( req.query );
-        if( paginationError ) return HandlerResponses.handleError( CustomError.badRequest( paginationError ) , res );
+        if( paginationError ) return this.responses.handleError( CustomError.badRequest( paginationError ) , res );
 
         new FindLessonQuestions( this.lessonCommentRepository , this.lessonAccessPolicy )
             .execute( id_lesson , user , filter! , pagination! )
-            .then( ({ items , total }) => HandlerResponses.handleSuccess(
+            .then( ({ items , total }) => this.responses.handleSuccess(
                                                 res,
                                                 buildPaginationResponse({
                                                     items,
@@ -62,22 +63,22 @@ export class LessonCommentController {
                                                     filters    : filter,
                                                 }),
                                                 200 ) )
-            .catch( error => HandlerResponses.handleError( error , res ) );
+            .catch( error => this.responses.handleError( error , res ) );
     }
 
     public findCommentReplies = ( req : AuthenticatedRequest , res : Response ) => {
         const { user } = req;
-        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized( 'Debes estar autenticado para ver los comentarios.' ) , res );
+        if( !user ) return this.responses.handleError( CustomError.unauthorized( 'Debes estar autenticado para ver los comentarios.' ) , res );
 
         const { id } = req.params;
-        if( !isValidId( id ) ) return HandlerResponses.handleError( CustomError.badRequest( 'El id del comentario no es válido.' ) , res );
+        if( !isValidId( id ) ) return this.responses.handleError( CustomError.badRequest( 'El id del comentario no es válido.' ) , res );
 
         const [ paginationError , pagination ] = PaginationDto.create( req.query );
-        if( paginationError ) return HandlerResponses.handleError( CustomError.badRequest( paginationError ) , res );
+        if( paginationError ) return this.responses.handleError( CustomError.badRequest( paginationError ) , res );
 
         new FindCommentReplies( this.lessonCommentRepository , this.lessonAccessPolicy )
             .execute( id , user , pagination! )
-            .then( ({ items , total }) => HandlerResponses.handleSuccess(
+            .then( ({ items , total }) => this.responses.handleSuccess(
                                                 res,
                                                 buildPaginationResponse({
                                                     items,
@@ -86,19 +87,19 @@ export class LessonCommentController {
                                                     basePath   : `${ COMMENTS_BASE_PATH }/${ id }/replies`,
                                                 }),
                                                 200 ) )
-            .catch( error => HandlerResponses.handleError( error , res ) );
+            .catch( error => this.responses.handleError( error , res ) );
     }
 
     public findPendingQuestions = ( req : AuthenticatedRequest , res : Response ) => {
         const { user } = req;
-        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized( 'Debes estar autenticado para ver tus preguntas pendientes.' ) , res );
+        if( !user ) return this.responses.handleError( CustomError.unauthorized( 'Debes estar autenticado para ver tus preguntas pendientes.' ) , res );
 
         const [ paginationError , pagination ] = PaginationDto.create( req.query );
-        if( paginationError ) return HandlerResponses.handleError( CustomError.badRequest( paginationError ) , res );
+        if( paginationError ) return this.responses.handleError( CustomError.badRequest( paginationError ) , res );
 
         new FindPendingQuestions( this.lessonCommentRepository , this.courseRepository )
             .execute( user , pagination! )
-            .then( ({ items , total }) => HandlerResponses.handleSuccess(
+            .then( ({ items , total }) => this.responses.handleSuccess(
                                                 res,
                                                 buildPaginationResponse({
                                                     items,
@@ -107,59 +108,59 @@ export class LessonCommentController {
                                                     basePath   : `${ COMMENTS_BASE_PATH }/teacher/pending`,
                                                 }),
                                                 200 ) )
-            .catch( error => HandlerResponses.handleError( error , res ) );
+            .catch( error => this.responses.handleError( error , res ) );
     }
 
     public createQuestion = ( req : AuthenticatedRequest , res : Response ) => {
         const { user } = req;
-        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized( 'Debes estar autenticado para comentar.' ) , res );
+        if( !user ) return this.responses.handleError( CustomError.unauthorized( 'Debes estar autenticado para comentar.' ) , res );
 
         // Del body sólo se toma content; el destino sale de la ruta.
         const [ error , createCommentDto ] = CreateCommentDto.create({ content : req.body?.content , target_id : req.params.id_lesson });
-        if( error ) return HandlerResponses.handleError( CustomError.badRequest( error ) , res );
+        if( error ) return this.responses.handleError( CustomError.badRequest( error ) , res );
 
         new CreateQuestion( this.lessonCommentRepository , this.lessonAccessPolicy )
             .execute( createCommentDto! , user )
-            .then( comment => HandlerResponses.handleSuccess( res , comment , 201 ) )
-            .catch( error => HandlerResponses.handleError( error , res ) );
+            .then( comment => this.responses.handleSuccess( res , comment , 201 ) )
+            .catch( error => this.responses.handleError( error , res ) );
     }
 
     public replyToComment = ( req : AuthenticatedRequest , res : Response ) => {
         const { user } = req;
-        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized( 'Debes estar autenticado para comentar.' ) , res );
+        if( !user ) return this.responses.handleError( CustomError.unauthorized( 'Debes estar autenticado para comentar.' ) , res );
 
         const [ error , createCommentDto ] = CreateCommentDto.create({ content : req.body?.content , target_id : req.params.id });
-        if( error ) return HandlerResponses.handleError( CustomError.badRequest( error ) , res );
+        if( error ) return this.responses.handleError( CustomError.badRequest( error ) , res );
 
         new ReplyToComment( this.lessonCommentRepository , this.lessonAccessPolicy , this.unitOfWork )
             .execute( createCommentDto! , user )
-            .then( comment => HandlerResponses.handleSuccess( res , comment , 201 ) )
-            .catch( error => HandlerResponses.handleError( error , res ) );
+            .then( comment => this.responses.handleSuccess( res , comment , 201 ) )
+            .catch( error => this.responses.handleError( error , res ) );
     }
 
     public updateComment = ( req : AuthenticatedRequest , res : Response ) => {
         const { user } = req;
-        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized( 'Debes estar autenticado para editar un comentario.' ) , res );
+        if( !user ) return this.responses.handleError( CustomError.unauthorized( 'Debes estar autenticado para editar un comentario.' ) , res );
 
         const [ error , updateCommentDto ] = UpdateCommentDto.create({ content : req.body?.content , id : req.params.id });
-        if( error ) return HandlerResponses.handleError( CustomError.badRequest( error ) , res );
+        if( error ) return this.responses.handleError( CustomError.badRequest( error ) , res );
 
         new UpdateComment( this.lessonCommentRepository )
             .execute( updateCommentDto! , user )
-            .then( comment => HandlerResponses.handleSuccess( res , comment , 200 ) )
-            .catch( error => HandlerResponses.handleError( error , res ) );
+            .then( comment => this.responses.handleSuccess( res , comment , 200 ) )
+            .catch( error => this.responses.handleError( error , res ) );
     }
 
     public deleteComment = ( req : AuthenticatedRequest , res : Response ) => {
         const { user } = req;
-        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized( 'Debes estar autenticado para eliminar un comentario.' ) , res );
+        if( !user ) return this.responses.handleError( CustomError.unauthorized( 'Debes estar autenticado para eliminar un comentario.' ) , res );
 
         const { id } = req.params;
-        if( !isValidId( id ) ) return HandlerResponses.handleError( CustomError.badRequest( 'El id del comentario no es válido.' ) , res );
+        if( !isValidId( id ) ) return this.responses.handleError( CustomError.badRequest( 'El id del comentario no es válido.' ) , res );
 
         new DeleteComment( this.lessonCommentRepository , this.courseRepository , this.unitOfWork )
             .execute( id , user )
-            .then( deleted => HandlerResponses.handleSuccess( res , deleted , 200 ) )
-            .catch( error => HandlerResponses.handleError( error , res ) );
+            .then( deleted => this.responses.handleSuccess( res , deleted , 200 ) )
+            .catch( error => this.responses.handleError( error , res ) );
     }
 }

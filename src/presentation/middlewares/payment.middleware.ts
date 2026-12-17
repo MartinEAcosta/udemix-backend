@@ -5,13 +5,17 @@ import { CustomError } from "../../domain/errors/custom-error";
 import { envs } from "../../config";
 
 export class PaymentMiddleware {
-    
+
+    constructor(
+        private readonly responses : HandlerResponses,
+    ) { }
+
     validateMercadoPagoNotification = ( req : Request , res : Response , next : NextFunction ) => {
         const signatureHeader = req.header("x-signature");
         const requestId = req.header("x-request-id");
 
         if (!signatureHeader) {
-        return HandlerResponses.handleError(CustomError.unauthorized("Falta x-signature."), res);
+        return this.responses.handleError(CustomError.unauthorized("Falta x-signature."), res);
         }
 
         // Parseo por clave: "ts=123,v1=abc" (tolera espacios y orden)
@@ -25,7 +29,7 @@ export class PaymentMiddleware {
         const v1 = parts["v1"];
 
         if (!ts || !v1) {
-        return HandlerResponses.handleError(CustomError.unauthorized("x-signature mal formado."), res);
+        return this.responses.handleError(CustomError.unauthorized("x-signature mal formado."), res);
         }
 
         // id desde el query (?data.id=...), fallback al body; en minúsculas si es alfanumérico
@@ -49,7 +53,7 @@ export class PaymentMiddleware {
 
         if (!valid) {
          console.warn("Firma inválida", { manifest }); // útil para debuggear
-          return HandlerResponses.handleError(CustomError.unauthorized("Firma inválida."), res);
+          return this.responses.handleError(CustomError.unauthorized("Firma inválida."), res);
         }
 
         next();

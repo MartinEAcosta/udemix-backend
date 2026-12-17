@@ -1,25 +1,31 @@
 import { NextFunction, Request, Response } from "express";
-import { HandlerResponses } from "../helpers/handler-responses";
 import { CustomError } from "../../domain/errors/custom-error";
-import { UploadFileDto } from "../../domain/dtos/file/file.dto";
+import { HandlerResponses } from "../helpers/handler-responses";
 
 export class FileMiddleware {
-    // Utilizado para el estandarizado de respuesta, dado que Clodinary retorna un objeto cuando se sube un solo archivo y 
+
+    constructor(
+        private readonly responses : HandlerResponses,
+    ) { }
+
+    // Utilizado para el estandarizado de respuesta, dado que Clodinary retorna un objeto cuando se sube un solo archivo y
     // un array cuando se se suben varios arhivos.
      containFiles = ( req : Request , res: Response , next : NextFunction )  => {
         if (!req.body) req.body = {};
 
-        // console.log(req.files);
-
         if( !req.files || Object.keys(req.files).length === 0 ) {
-            return res.status(400).json({ error: 'No se han seleccionado archivos.' });
+            return this.responses.handleError( CustomError.badRequest('No se han seleccionado archivos.') , res );
         }
-        if( !Array.isArray( req.files.file ) ){
-            req.body.files = [ req.files.files ];
+
+        // `req.files` se indexa por nombre del campo del form, y el contrato con el
+        // controlador es el campo `files`: `uploadFile` hace `req.body.files.at(0)`.
+        // Leer otra clave acá dejaba el array anidado cuando venía más de un archivo.
+        const uploaded = req.files.files;
+        if( !uploaded ) {
+            return this.responses.handleError( CustomError.badRequest('Los archivos deben enviarse en el campo "files".') , res );
         }
-        else {
-            req.body.files = req.files.files;
-        }
+
+        req.body.files = Array.isArray( uploaded ) ? uploaded : [ uploaded ];
 
         next();
     }

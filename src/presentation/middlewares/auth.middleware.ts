@@ -14,15 +14,16 @@ export class AuthMiddleware {
 
     constructor( private readonly tokenManager : TokenManager,
                 private readonly authRepository : AuthRepository,
+                private readonly responses : HandlerResponses,
      ) {}
 
     validateJWT = async( req : AuthenticatedRequest , res : Response , next : NextFunction ) => {
         const authorization = req.header('Authorization');
         if( !authorization ) {
-            return HandlerResponses.handleError( CustomError.unauthorized('No hay token en la petición') , res );
+            return this.responses.handleError( CustomError.unauthorized('No hay token en la petición') , res );
         }
         if( !authorization.startsWith('Bearer ') ) {
-            return HandlerResponses.handleError( CustomError.unauthorized('El token ingresado es invalido.') , res );
+            return this.responses.handleError( CustomError.unauthorized('El token ingresado es invalido.') , res );
         }
 
         const token = authorization.split(' ')[1] || '';
@@ -38,12 +39,12 @@ export class AuthMiddleware {
                                                                         role            : string,
                                                                     }>( token );
             if( !payload ) {
-                return HandlerResponses.handleError( CustomError.unauthorized('El token ingresado es invalido.') , res );
+                return this.responses.handleError( CustomError.unauthorized('El token ingresado es invalido.') , res );
             }
 
             const user = await this.authRepository.findUserById( payload.id );
             if( !user ) {
-                return HandlerResponses.handleError( CustomError.notFound('Revise las credenciales e intente nuevamente.') , res );
+                return this.responses.handleError( CustomError.notFound('Revise las credenciales e intente nuevamente.') , res );
             }
 
             req.user = user;
@@ -51,7 +52,7 @@ export class AuthMiddleware {
         }
         catch(error){
             console.log(error);
-            return HandlerResponses.handleError( CustomError.internalServer('Hubo un error inesperado al validar el token') , res );
+            return this.responses.handleError( CustomError.internalServer('Hubo un error inesperado al validar el token') , res );
         }
     }
 
@@ -59,7 +60,7 @@ export class AuthMiddleware {
         const user = req.user;
 
         if(!user) {
-            return HandlerResponses.handleError( CustomError.notFound( 'Hubo un error al recopilar el usuario.' ) , res );
+            return this.responses.handleError( CustomError.notFound( 'Hubo un error al recopilar el usuario.' ) , res );
         }
 
         req.body = { 
@@ -74,9 +75,9 @@ export class AuthMiddleware {
         return ( req : AuthenticatedRequest , res : Response , next : NextFunction ) => {
             const user = req.user;
 
-            if( !user ) return HandlerResponses.handleError( CustomError.unauthorized('Es necesario estar autenticado para realizar esta acción.') , res );
+            if( !user ) return this.responses.handleError( CustomError.unauthorized('Es necesario estar autenticado para realizar esta acción.') , res );
 
-            if( !roles.includes( user.role ) ) return HandlerResponses.handleError( CustomError.forbidden('No tienes permisos para realizar esta acción.') , res );
+            if( !roles.includes( user.role ) ) return this.responses.handleError( CustomError.forbidden('No tienes permisos para realizar esta acción.') , res );
         
             next();
         }

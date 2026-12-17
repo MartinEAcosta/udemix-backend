@@ -19,11 +19,13 @@
  * correcto.
  */
 import { EntityValidationError } from "../../domain/errors/entity-validation-error";
+import { LoggerPlugin } from "../../domain/services";
 
 export const mapSkippingInvalid = <TSource, TResult>(
     items   : TSource[],
     mapItem : ( item : TSource ) => TResult,
     context : string,
+    logger  : LoggerPlugin,
 ) : TResult[] => {
     const mapped : TResult[] = [];
 
@@ -33,11 +35,17 @@ export const mapSkippingInvalid = <TSource, TResult>(
         }
         catch( error ){
             // Un item descartado nunca llega a `handleError`, así que esta es la única
-            // línea de log que va a existir: lleva el mismo prefijo `logLine` que el
-            // borde HTTP, para que un grep por `[EntityValidationError]` encuentre los
-            // dos caminos y no la mitad.
+            // línea de log que va a existir. El `context` va como campo y no concatenado
+            // al mensaje para poder filtrar por call site, y `source` es el mismo campo
+            // que emite el borde HTTP: una sola consulta cubre los dos caminos.
             if( error instanceof EntityValidationError ){
-                console.error( `${ context }: documento descartado. ${ error.logLine }` , error.stack );
+                logger.error( 'Documento descartado del listado.' , {
+                    context,
+                    source      : error.source,
+                    document_id : String( error.document_id ?? 'desconocido' ),
+                    detail      : error.message,
+                    stack       : error.stack,
+                });
                 continue;
             }
 
@@ -46,7 +54,11 @@ export const mapSkippingInvalid = <TSource, TResult>(
             // y `_id` como red: los datasources devuelven salida de mapper y los mappers
             // emiten `id`, pero este helper es genérico y no puede asumirlo.
             const { id , _id } = ( item ?? {} ) as { id ?: unknown , _id ?: unknown };
-            console.error( `${ context }: documento descartado (id: ${ id ?? _id ?? 'desconocido' }).` , error );
+            logger.error( 'Documento descartado del listado.' , {
+                context,
+                document_id : String( id ?? _id ?? 'desconocido' ),
+                stack       : error instanceof Error ? error.stack : String( error ),
+            });
         }
     }
 

@@ -6,11 +6,13 @@ import { UpdateModuleDto } from '../../domain/dtos/module/update-module.dto';
 import { TransactionSession } from '../../domain/services/UnitOfWork';
 import { ModuleResponsePopulatedDto } from '../../domain/dtos/module/module.response.dto';
 import { mapSkippingInvalid } from '../helpers/map-skipping-invalid';
+import { LoggerPlugin } from '../../domain/services';
 
 export class ModuleRepositoryImpl implements ModuleRepository{
 
     constructor(
         private readonly moduleDatasource : ModuleDatasource,
+        private readonly logger : LoggerPlugin,
     ) { }
     
     async createModule( createModuleDto : CreateModuleDto ) : Promise<ModuleEntity> {
@@ -61,7 +63,7 @@ export class ModuleRepositoryImpl implements ModuleRepository{
         try{
             const modules = await this.moduleDatasource.findAllModules();
 
-            return mapSkippingInvalid( modules , ModuleEntity.fromObject , 'findAllModules' );
+            return mapSkippingInvalid( modules , ModuleEntity.fromObject , 'findAllModules' , this.logger );
         }
         catch(error){
             throw error;

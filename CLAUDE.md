@@ -8,6 +8,8 @@ Env vars are required (see `src/config/envs.ts`, validated via `env-var`, throws
 
 `PORT`, `DB_CON`, `DB_NAME`, `SECRET_JWT_SEED`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET_KEY`, `MAILER_SERVICE`, `MAILER_EMAIL`, `MAILER_SECRET_KEY`, `FRONTEND_BASE_URL`, `WEBSERVICE_URL`, `GOOGLE_AUTH_CLIENT_ID`, `GOOGLE_AUTH_SECRET`.
 
+`LOG_LEVEL` and `LOG_FORMAT` are also read but are **not** required — they default to `info` / `json` (see Logging below).
+
 Note: `.env.template` is out of date — it is missing `DB_NAME`, `GOOGLE_AUTH_CLIENT_ID` and `GOOGLE_AUTH_SECRET`, which `envs.ts` requires. Copying the template alone will not boot the app.
 
 Docker build is a two-stage build (`Dockerfile`): builder stage runs `npm run build`, runner stage copies `dist/` only and runs as non-root `node` user on port 4201.
@@ -66,7 +68,9 @@ src/
     <feature>/<feature>-routes.ts       # express.Router() wiring middlewares + controller methods
                                         # feature dirs: auth, category, course, enrollment, file, lesson, module, order, payment
     middlewares/          # AuthMiddleware (JWT validation, role checks, owner-assignment), FileMiddleware, PaymentMiddleware
-    helpers/handler-responses.ts   # HandlerResponses.handleSuccess/handleError/handleAuthSuccess — the only place HTTP status/JSON shape is decided
+    helpers/handler-responses.ts   # HandlerResponses: handleSuccess/handleError/handleAuthSuccess — the only place HTTP status/JSON shape is decided.
+                                   # Instance, not static: takes a LoggerPlugin via constructor, built once in dependency-container as `responses`
+                                   # and injected as the LAST ctor arg of every controller + AuthMiddleware/PaymentMiddleware
     helpers/pagination-response.ts # buildPaginationResponse — paginated envelope + next/prev links (links keep the applied filters)
     dependency-container.ts   # manual DI, singleton (DependencyContainer.getInstance()) — wires adapters -> repositories -> middlewares -> controllers by hand; this is where new features get registered
     routes.ts              # AppRoutes.routes mounts each feature router under /api/<feature>
@@ -124,7 +128,17 @@ Convention is `PascalCase` + `Dto` suffix (`PaymentUpdateDto`, `OrderRequestAdap
 
 ### Error handling
 
-Use-cases and repositories throw `CustomError` (or let underlying errors propagate); repositories generally `try/catch` and rethrow. Controllers catch at the boundary and call `HandlerResponses.handleError(error, res)`, which maps `CustomError` to its `statusCode`/`message` and anything else to a generic 500.
+Use-cases and repositories throw `CustomError` (or let underlying errors propagate); repositories generally `try/catch` and rethrow. Controllers catch at the boundary and call `this.responses.handleError(error, res)`, which maps `CustomError` to its `statusCode`/`message` and anything else to a generic 500.
+
+`fromObject` invariant failures on **already persisted** documents throw `EntityValidationError` (`src/domain/errors/`, spec 14) — not `CustomError`, so its `message` never travels. Nothing from it travels: the 500 body is byte-identical to any other uncontrolled error (`{ ok:false, status:500, error:'Internal Server Error' }`). The `instanceof` branch exists only to log `source` (`<Entity>.<field>`), `document_id` and `stack`. Spec 14 originally shipped a `source` key in that body; spec 15 removed it — do not add it back.
+
+List reads choose between **skipping** a broken document and **failing hard**, per call site (spec 14). `mapSkippingInvalid` (`src/infraestructure/helpers/`) skips and logs each discard; it takes a `LoggerPlugin` as its 4th arg, which is why `Category`/`Course`/`Enrollment`/`ModuleRepositoryImpl` take the logger in their constructor. `findAllLessonsByCourseId`, `findModulesByCourseId` and `findCoursesByIds` deliberately do **not** use it — they compose totals the client reads, and a short list is worse than a 500.
+
+### Logging
+
+Structured logging goes through the `LoggerPlugin` contract (`src/domain/services/LoggerPlugin.ts`), implemented by `WinstonAdapter` (`src/config/adapters/winston.adapter.ts`, built via `WinstonAdapter.createInstance( level , format )` — private constructor). Spec 15. `LOG_LEVEL` (`error|warn|info|debug`, default `info`) and `LOG_FORMAT` (`json|pretty`, default `json`) are the only two env vars with defaults; everything else in `envs.ts` is `.required()`. Single Console transport with `stderrLevels: ['error']`, no file transport by design (in a container, a log file is a lost log).
+
+The contract is `( message , meta )` and **never** takes the exception itself: a Mongoose/Cloudinary `Error` serialized whole can leak a connection string or a token. Field names in use: `source`, `document_id`, `context`, `detail`, `stack`. There are still ~20 leftover debug `console.log` calls in `src/` (controllers' `console.log(error)` before `handleError`, and a few in use-cases printing data) — spec 15 deliberately left them; they are not a pattern to copy.
 
 ### Auth
 
@@ -182,7 +196,7 @@ Multi-step domain operations that must be atomic (e.g. enrolling a user, marking
 
 ## Specs
 
-`specs/*.md` holds versioned work specs, numbered `01`..`09` (upload folder names, seed, `spots_remaining`, Google-user password login, anti-hijacking social-login merge, single-use reset-password token, single-use email-validation token, Course filters/pagination refactor, lesson comments). Workflow is spec -> branch (`spec-NN-<slug>`) -> PR. Check `specs/` before starting a numbered feature, and add the next-numbered spec before building one.
+`specs/*.md` holds versioned work specs, numbered `01`..`15` (upload folder names, seed, `spots_remaining`, Google-user password login, anti-hijacking social-login merge, single-use reset-password token, single-use email-validation token, Course filters/pagination refactor, lesson comments, un-completing a lesson, course cascade delete, checkout seat reservation, curriculum navigation/resume, `fromObject` error propagation, structured logger). A later spec can supersede part of an earlier one — spec 14's `source` key was superseded by spec 15 — and the earlier spec is annotated, not rewritten: the decision history is the point of those files. Workflow is spec -> branch (`spec-NN-<slug>`) -> PR. Check `specs/` before starting a numbered feature, and add the next-numbered spec before building one.
 
 ## Testing
 

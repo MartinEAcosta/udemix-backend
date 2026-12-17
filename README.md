@@ -225,7 +225,7 @@ Flujo: se crea un `Payment` local en `pending`, después la orden en MercadoPago
 - Los links de recuperación de contraseña (15 min) y de validación de email (2 h) son de un solo uso: el JWT va acompañado de un registro en `SingleUseTokenModel` que se reclama de forma atómica al canjearlo. Todos los fallos devuelven el mismo 401 a propósito.
 - En el login con Google, si existe una cuenta con ese email sin verificar, se reclama (se borra su contraseña y se marca verificada).
 - Operaciones multi-paso atómicas (inscripción, completar lección, respuestas y borrado de comentarios, borrado de lección) usan `UnitOfWork` con transacciones de Mongoose.
-- Errores de dominio usan `CustomError` con factories estáticas (`badRequest`, `unauthorized`, `forbidden`, `notFound`, `internalServer`); `HandlerResponses` es el único punto que decide el status y el JSON de respuesta.
+- Errores de dominio usan `CustomError` con factories estáticas (`badRequest`, `unauthorized`, `forbidden`, `notFound`, `internalServer`); `HandlerResponses` es el único punto que decide el status y el JSON de respuesta. Es una instancia —recibe un `LoggerPlugin` por constructor— construida en `DependencyContainer` e inyectada en cada controlador y middleware.
 - Deuda conocida: el webhook de pagos no es idempotente, así que una redelivery de MercadoPago puede duplicar enrollments.
 - Las specs de cada feature están en `specs/` (`01`..`09`). Flujo: spec → branch `spec-NN-<slug>` → PR.
 - No hay path aliases: los imports en tests son relativos a `src/`.
