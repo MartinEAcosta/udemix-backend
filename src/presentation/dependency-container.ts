@@ -7,7 +7,7 @@ import { EnrollmentController } from "./enrollment/enrollment-controller";
 import { FileController } from "./file/file-controller";
 import { LessonController } from "./lesson/lesson-controller";
 import { ModuleController } from "./module/module.controller";
-import { AuthMiddleware, FileMiddleware, PaymentMiddleware } from "./middlewares";
+import { AuthMiddleware, FileMiddleware, PaymentMiddleware, RequestContextMiddleware } from "./middlewares";
 import { MailerService , Encrypter , FileStorage , PaymentService, TokenManager , UnitOfWork, LoggerPlugin } from "../domain/services";
 import { MongooseUnitOfWork } from "../data/mongoose-unit-of-work";
 import { BcryptAdapter , CloudinaryAdapter , EmailSenderAdapter , JwtAdapter , WinstonAdapter } from "../config/adapters";
@@ -46,6 +46,7 @@ export class DependencyContainer {
     readonly authMiddleware : AuthMiddleware;
     readonly fileMiddleware   : FileMiddleware;
     readonly paymentMiddleware : PaymentMiddleware;
+    readonly requestContextMiddleware : RequestContextMiddleware;
 
     //* Controladores
     readonly authController       : AuthController;
@@ -123,6 +124,7 @@ export class DependencyContainer {
         this.authMiddleware       = new AuthMiddleware( this.tokenManager , this.authRepository , this.responses );
         this.fileMiddleware       = new FileMiddleware( this.responses );
         this.paymentMiddleware    = new PaymentMiddleware( this.responses );
+        this.requestContextMiddleware = new RequestContextMiddleware();
         
 
         this.authController       = new AuthController( this.authRepository, this.encrypter , this.tokenManager , this.googleAuthClient , this.mailerService , this.singleUseTokenRepository , this.responses );

@@ -12,7 +12,7 @@ Env vars are required (see `src/config/envs.ts`, validated via `env-var`, throws
 
 Note: `.env.template` is out of date — it is missing `DB_NAME`, `GOOGLE_AUTH_CLIENT_ID` and `GOOGLE_AUTH_SECRET`, which `envs.ts` requires. Copying the template alone will not boot the app.
 
-Docker build is a two-stage build (`Dockerfile`): builder stage runs `npm run build`, runner stage copies `dist/` only and runs as non-root `node` user on port 4201.
+Docker build is a two-stage build (`Dockerfile`): builder stage runs `npm run build`, runner stage copies `dist/` only and runs as non-root `node` user on port 4201. Both stages pin `node:22-alpine` (they used to differ, 20 vs 22) and `package.json` declares `engines.node >= 22`. A `HEALTHCHECK` probes `/health`. There is no CI, no compose file and no platform config: any deploy today is manual.
 
 ## Working agreement: resolve open questions before building on them
 
@@ -67,24 +67,28 @@ src/
                                         # auth/ has two: auth-controller.ts + email-controller.ts (validation-email endpoints)
     <feature>/<feature>-routes.ts       # express.Router() wiring middlewares + controller methods
                                         # feature dirs: auth, category, course, enrollment, file, lesson, module, order, payment
-    middlewares/          # AuthMiddleware (JWT validation, role checks, owner-assignment), FileMiddleware, PaymentMiddleware
+    middlewares/          # AuthMiddleware (JWT validation, role checks, owner-assignment), FileMiddleware, PaymentMiddleware,
+                          # RequestContextMiddleware (per-request id into AsyncLocalStorage; registered first, before every router)
     helpers/handler-responses.ts   # HandlerResponses: handleSuccess/handleError/handleAuthSuccess — the only place HTTP status/JSON shape is decided.
                                    # Instance, not static: takes a LoggerPlugin via constructor, built once in dependency-container as `responses`
                                    # and injected as the LAST ctor arg of every controller + AuthMiddleware/PaymentMiddleware
     helpers/pagination-response.ts # buildPaginationResponse — paginated envelope + next/prev links (links keep the applied filters)
     dependency-container.ts   # manual DI, singleton (DependencyContainer.getInstance()) — wires adapters -> repositories -> middlewares -> controllers by hand; this is where new features get registered
-    routes.ts              # AppRoutes.routes mounts each feature router under /api/<feature>
-    server.ts              # Server class: express app setup (json body parser, cors, express-fileupload 50MB limit, static /public), listens on configured port
+    routes.ts              # AppRoutes.routes mounts the request-context middleware, GET /health, then each feature router under /api/<feature>
+    server.ts              # Server class: express app setup (json body parser, cors, express-fileupload 50MB limit, static /public),
+                           # listens on configured port, keeps the listener reference and exposes stop() for graceful shutdown
 
   config/
     envs.ts                # single source of truth for env vars, validated at import time
+    request-context.ts     # AsyncLocalStorage holding the per-request id; read by the winston format, set by the middleware
     adapters/               # concrete implementations of domain/services contracts
-                            # (BcryptAdapter, JwtAdapter, CloudinaryAdapter, EmailSenderAdapter, GoogleAdapter, MercadoPagoAdapter)
+                            # (BcryptAdapter, JwtAdapter, CloudinaryAdapter, EmailSenderAdapter, GoogleAdapter, MercadoPagoAdapter, WinstonAdapter)
 
-  app.ts                  # entrypoint: connects to Mongo with retry (5 attempts, 2s backoff), then starts Server with AppRoutes.routes
+  app.ts                  # entrypoint: builds the container, installs crash handlers, connects to Mongo with retry (5 attempts, 2s backoff),
+                          # starts Server with AppRoutes.routes, then installs the SIGTERM/SIGINT shutdown handlers
 ```
 
-Routers mounted in `src/presentation/routes.ts`: `/api/auth`, `/api/categories`, `/api/courses`, `/api/enrollments`, `/api/file`, `/api/lessons`, `/api/modules`, `/api/payments`, `/api/orders`, `/api/comments`.
+Routers mounted in `src/presentation/routes.ts`: `/api/auth`, `/api/categories`, `/api/courses`, `/api/enrollments`, `/api/file`, `/api/lessons`, `/api/modules`, `/api/payments`, `/api/orders`, `/api/comments` — plus `GET /health` and the request-context middleware, both outside `/api` (see Process lifecycle).
 
 ### Adding a new feature end-to-end
 
@@ -111,7 +115,11 @@ The payment feature targets MercadoPago's **Orders API**, not the legacy v1 Paym
 - **Correlation keys**: `external_reference` = Mongo payment `_id` (outbound), `id_payment` = MP order id (inbound).
 - **Status enum**: `['pending','in_process','processed','rejected']` (`src/data/mongo/models/payment.model.ts`). `'processed'` is the success state everywhere.
 - **Pending-first persistence**: the payment row is created *before* the gateway call, so `id_payment` and `method` are nullable/optional across the model, `PaymentEntity` and `PaymentResponseDto`.
-- **Known debt, not design**: there is no idempotency guard. `id_payment` no longer carries a `unique` index, and both `CreateOrder` and `FulfillPayment` create enrollments when they see `'processed'` — a webhook redelivery duplicates enrollments.
+- **Known debt, not design** — fulfillment is *recoverable*, not *guaranteed*. Three linked gaps, in the order they should be fixed:
+  1. **No idempotency guard.** `id_payment` no longer carries a `unique` index, and both `CreateOrder` and `FulfillPayment` create enrollments when they see `'processed'` — a webhook redelivery duplicates enrollments. Fix first; everything else depends on it.
+  2. **The webhook ACKs before doing the work** (`order-controller.ts:32-36`): it returns 200 unconditionally, then runs `FulfillPayment` detached with `.catch( error => console.log(error) )`. MercadoPago retries notifications that don't get a 2xx — that retry *is* a delivery guarantee the gateway hands you for free, and the current ordering discards it by reporting success before knowing. Inverting it (do the work, then answer; 500 on failure so MP retries) is the cheapest real fix, but it is only safe once (1) is done.
+  3. **No retry queue / no pending-work state.** When `FulfillPayment` fails, the only trace is that `console.log`. Nothing is marked pending and nothing retries. `specs/03-integrar-spots-remaining.md:219` names the queue as the full mitigation and leaves it out of scope.
+- What makes it recoverable today: the payment row is persisted *before* the gateway call (pending-first), so a paid-but-not-enrolled case is findable — query `payments` with `status: 'processed'` having no matching enrollment. The recovery is a human running that query. The capacity guard makes this reachable in normal operation, not just on bugs: if a course fills between checkout and `'processed'`, the money is taken and the enrollment legitimately fails.
 
 ### DTO naming
 
@@ -138,7 +146,22 @@ List reads choose between **skipping** a broken document and **failing hard**, p
 
 Structured logging goes through the `LoggerPlugin` contract (`src/domain/services/LoggerPlugin.ts`), implemented by `WinstonAdapter` (`src/config/adapters/winston.adapter.ts`, built via `WinstonAdapter.createInstance( level , format )` — private constructor). Spec 15. `LOG_LEVEL` (`error|warn|info|debug`, default `info`) and `LOG_FORMAT` (`json|pretty`, default `json`) are the only two env vars with defaults; everything else in `envs.ts` is `.required()`. Single Console transport with `stderrLevels: ['error']`, no file transport by design (in a container, a log file is a lost log).
 
-The contract is `( message , meta )` and **never** takes the exception itself: a Mongoose/Cloudinary `Error` serialized whole can leak a connection string or a token. Field names in use: `source`, `document_id`, `context`, `detail`, `stack`. There are still ~20 leftover debug `console.log` calls in `src/` (controllers' `console.log(error)` before `handleError`, and a few in use-cases printing data) — spec 15 deliberately left them; they are not a pattern to copy.
+The contract is `( message , meta )` and **never** takes the exception itself: a Mongoose/Cloudinary `Error` serialized whole can leak a connection string or a token. Field names in use: `source`, `document_id`, `context`, `detail`, `stack`, `request_id`. There are still ~20 leftover debug `console.log` calls in `src/` (controllers' `console.log(error)` before `handleError`, and a few in use-cases printing data) — specs 15 and 16 deliberately left them; they are not a pattern to copy.
+
+`request_id` is **not** passed by callers — spec 16 stamps it automatically. `src/config/request-context.ts` holds an `AsyncLocalStorage`; `RequestContextMiddleware.assignRequestId` (registered first in `AppRoutes.routes`, before every `/api/*` router) opens the store per request and echoes the id back as the `x-request-id` response header. A `withRequestId` winston format reads the store and adds the field, so it applies to all five levels and survives into a controller's `.catch`. A client-supplied `x-request-id` is honored only if it matches `/^[A-Za-z0-9._-]{1,64}$/` — the value reaches the log, so a newline in it would forge a log line. Startup/shutdown lines carry no `request_id`, correctly. Do not add the id to `LoggerPlugin`'s signature: threading it through every use-case was the alternative that was rejected.
+
+### Process lifecycle
+
+Spec 16. `src/app.ts` is the only place that decides when the process dies:
+
+- Builds `DependencyContainer` **first**, so a connection failure can be logged, then installs `process.on('uncaughtException'|'unhandledRejection')` — explicit handlers, **not** winston's `exceptionHandlers`/`rejectionHandlers`, so a logging adapter never calls `process.exit`. Each logs then exits 1 after a 100ms grace (a pipe'd stdout writes asynchronously; an immediate exit truncates it).
+- The IIFE `await`s `main()`. It used not to, which is why a failed Mongo connect surfaced as an unhandled rejection outside winston.
+- `connectWithRetry` logs each attempt as `warn` and the final failure as `'Fallo el arranque de la aplicación.'` + exit 1. `MongoDatabase.connect` (`src/data/init.ts`) deliberately keeps its `{ dbUrl , dbName }` signature and takes **no** logger — tests and scripts call it directly; the error rides the `throw`.
+- `installDatabaseLogging` attaches `error` / `disconnected` / `reconnected` listeners to the mongoose connection. The `error` one is **required, not cosmetic**: an EventEmitter `'error'` event with zero listeners escalates to `uncaughtException`, which hit `fatal` and killed the whole process — measured. With a listener it is one log line and the app keeps serving 500s until the DB returns (mongoose reconnects on its own; no restart needed). Do not move these into `init.ts` — that is why they live in `app.ts`, where the logger is. The shutdown path does `removeAllListeners('disconnected')` before closing, so a clean deploy does not emit a false "queries will fail" warning.
+- `init.ts` pins `serverSelectionTimeoutMS: 10_000` (mongoose defaults to 30s). With the DB down, 30s meant every endpoint hung half a minute before its 500 — and that shape of request is exactly what hangs a graceful shutdown and trips the watchdog. 10s sits above a normal Atlas failover and well below the default.
+- `SIGTERM`/`SIGINT` (`process.once`, not `on`) → `Server.stop()` → `MongoDatabase.connection?.close()` → exit 0, with a 10s watchdog that exits 1 and says so. `Server` keeps the `app.listen` reference for this; `stop()` is idempotent and safe before `start()`. Note Windows cannot deliver `SIGTERM` (`taskkill` is `TerminateProcess`) — verify this path in Docker or Linux.
+- `Server.stop()` calls `closeIdleConnections()` and keeps sweeping every 250ms until the close resolves. Without it, `close()` waits on keep-alive sockets that go idle *after* the close call (Node only discards the ones already idle at that moment), so a single open browser tab would hang every shutdown until the watchdog fired. It is deliberately **not** `closeAllConnections()` — in-flight requests must finish. Covered by `tests/presentation/server.test.ts`, which asserts both halves: an in-flight request is waited for, an idle keep-alive socket is not.
+- `GET /health` lives in `AppRoutes.routes`, outside `/api`, and answers `200 { ok, uptime_seconds }`. It is **liveness, not readiness**: it does not touch Mongo on purpose (a probe that fails on a DB hiccup makes the platform restart a healthy container), and it does not go through `HandlerResponses` on purpose (it must answer even if the DI container is broken). The `Dockerfile` `HEALTHCHECK` hits it with `node -e`, since alpine has no curl.
 
 ### Auth
 
@@ -196,7 +219,7 @@ Multi-step domain operations that must be atomic (e.g. enrolling a user, marking
 
 ## Specs
 
-`specs/*.md` holds versioned work specs, numbered `01`..`15` (upload folder names, seed, `spots_remaining`, Google-user password login, anti-hijacking social-login merge, single-use reset-password token, single-use email-validation token, Course filters/pagination refactor, lesson comments, un-completing a lesson, course cascade delete, checkout seat reservation, curriculum navigation/resume, `fromObject` error propagation, structured logger). A later spec can supersede part of an earlier one — spec 14's `source` key was superseded by spec 15 — and the earlier spec is annotated, not rewritten: the decision history is the point of those files. Workflow is spec -> branch (`spec-NN-<slug>`) -> PR. Check `specs/` before starting a numbered feature, and add the next-numbered spec before building one.
+`specs/*.md` holds versioned work specs, numbered `01`..`16` (upload folder names, seed, `spots_remaining`, Google-user password login, anti-hijacking social-login merge, single-use reset-password token, single-use email-validation token, Course filters/pagination refactor, lesson comments, un-completing a lesson, course cascade delete, checkout seat reservation, curriculum navigation/resume, `fromObject` error propagation, structured logger, runtime observability). A later spec can supersede part of an earlier one — spec 14's `source` key was superseded by spec 15, and spec 15's deferred `request_id`/crash handlers were done in spec 16 — and the earlier spec is annotated, not rewritten: the decision history is the point of those files. Workflow is spec -> branch (`spec-NN-<slug>`) -> PR. Check `specs/` before starting a numbered feature, and add the next-numbered spec before building one.
 
 ## Testing
 

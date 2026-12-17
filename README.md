@@ -43,7 +43,7 @@ Arquitectura Clean/Hexagonal: capas `domain` (núcleo, sin dependencias de frame
 - rimraf
 
 **Infra**
-- Docker (build multi-stage, corre como usuario `node` no-root, puerto 4201)
+- Docker (build multi-stage sobre `node:22-alpine`, corre como usuario `node` no-root, puerto 4201, `HEALTHCHECK` sobre `/health`)
 
 ## Requisitos
 
@@ -89,11 +89,19 @@ npx jest tests/domain/auth/register-user.test.ts   # un archivo
 npx jest -t "should do X"                           # por nombre
 ```
 
-Al arrancar (`app.ts`) conecta a MongoDB con reintento (5 intentos, backoff de 2s) y luego levanta el servidor Express.
+Al arrancar (`app.ts`) construye el contenedor de dependencias, instala los handlers de `uncaughtException` / `unhandledRejection`, conecta a MongoDB con reintento (5 intentos, backoff de 2s), levanta el servidor Express y registra el apagado ordenado de `SIGTERM` / `SIGINT`. Todas esas líneas salen por el logger, no por `console`.
+
+### Observabilidad
+
+Cada request recibe un `request_id` —se respeta el header `x-request-id` del cliente si tiene forma de id, si no se genera uno— que vuelve en la respuesta como header y acompaña a todas las líneas de log de ese request. Spec 16.
+
+`GET /health` responde `200 { ok, uptime_seconds }`. Es una sonda de liveness: no consulta la base a propósito, así que sigue respondiendo 200 con Mongo caído.
+
+Los logs van a stdout/stderr y no a un archivo: en un contenedor el archivo se pierde con el contenedor. Para leerlos sin mirar la consola hace falta el recolector de la plataforma donde se despliegue — ver `specs/16-observabilidad-del-runtime.md`.
 
 ### Docker
 
-Build multi-stage: el stage `builder` compila (`npm run build`) y el stage `runner` copia solo `dist/`, corre como usuario no-root `node` y expone el puerto 4201.
+Build multi-stage con `node:22-alpine` en los dos stages: el stage `builder` compila (`npm run build`) y el stage `runner` copia solo `dist/`, corre como usuario no-root `node` y expone el puerto 4201. Trae un `HEALTHCHECK` que le pega a `/health`. No hay CI ni config de ninguna plataforma: el deploy hoy es manual.
 
 ## Rutas de la API
 
