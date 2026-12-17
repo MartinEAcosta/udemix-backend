@@ -1,6 +1,6 @@
 # SPEC 15 — Logger estructurado: `LoggerPlugin`, winston y `HandlerResponses` como instancia
 
-> **Status:** Aprobado
+> **Status:** Aprobado — pendientes de observabilidad **resueltos por el [SPEC 16](./16-observabilidad-del-runtime.md)**
 > **Depende de:** SPEC 14 (propagación de errores de `fromObject`)
 > **Fecha:** 2026-12-15
 > **Objetivo:** Que un error de runtime deje una línea de log consultable por campos —entidad, campo, `_id`, contexto— en vez de un `console.error` suelto, sin que nada de eso viaje al cliente; y cerrar el refactor que eso obliga: `HandlerResponses` deja de ser estático.
@@ -40,8 +40,8 @@ Y hay un problema propio del spec 14 que sólo se ve con el logger puesto: el ri
 - **Los `console.log` de debug que quedan en `src/`.** Son unos 20: 14 con la forma `console.log(error); return this.responses.handleError( error , res )` en lesson/file/payment/order-controller, y el resto en use-cases imprimiendo datos (`console.log( user.id )` en `create-order`, `console.log(gatewayResponse)`, `console.log('User exists:', userExists)` en `social-login-with-google`). Varios imprimen datos de usuario y merecen irse, pero es una limpieza de criterio por sitio, no mecánica, y mezclarla con 238 reemplazos haría el diff ilegible. Queda pendiente.
 - Los `console.log` de `seed.ts`, `migrations/`, `server.ts` e `init.ts`: son scripts y arranque, no camino de request. La salida por consola ahí es la interfaz, no un log.
 - **Transporte a archivo.** Hoy hay un solo transport (Console). `*.log` ya está en `.gitignore`, pero nada escribe archivos todavía.
-- `exceptionHandlers` / `rejectionHandlers` de winston para `uncaughtException` y `unhandledRejection`.
-- `request_id` / correlation id. Sin él, dos requests concurrentes mezclan sus líneas y no hay forma de separarlas. Es el siguiente paso natural y necesita su propio spec: toca el middleware chain, no sólo el borde de error.
+- ~~`exceptionHandlers` / `rejectionHandlers` de winston para `uncaughtException` y `unhandledRejection`.~~ **Hecho en el spec 16**, aunque con `process.on` explícito en vez de las opciones de winston: el adapter de logging no tiene que decidir cuándo muere el proceso.
+- ~~`request_id` / correlation id.~~ **Hecho en el spec 16**, con `AsyncLocalStorage` y un format que lo estampa en cada línea. Era, efectivamente, el siguiente paso.
 - Redacción automática de campos sensibles (tokens, `Authorization`, password) en el meta. Hoy la garantía es que nadie loguea esos campos, no que el logger los filtre.
 - Un `NODE_ENV`. Igual que en el spec 14: `LOG_FORMAT` es una preferencia de salida, no una rama de comportamiento. Lo que pasa en dev es lo que pasa en prod, con otra tipografía.
 
@@ -260,7 +260,7 @@ specs/14-propagacion-de-errores-en-fromobject.md                 (se marca lo su
 
 ## Riesgos
 
-- **Sin correlation id, dos requests concurrentes mezclan sus líneas.** El log dice que `CourseEntity.price` falló, pero no en qué request ni para qué usuario. Para encontrar un documento roto alcanza —`document_id` está—, para reconstruir qué pasó en una sesión no.
+- ~~**Sin correlation id, dos requests concurrentes mezclan sus líneas.**~~ **Resuelto por el spec 16.** Decía: el log dice que `CourseEntity.price` falló, pero no en qué request ni para qué usuario. Para encontrar un documento roto alcanza —`document_id` está—, para reconstruir qué pasó en una sesión no.
 - **Nadie lee un log que no tiene alertas.** Este spec lo hace consultable, no vigilado. En los 4 listados tolerantes un documento roto sigue siendo invisible desde afuera: si nadie consulta, nadie se entera. El spec 14 ya anotaba este riesgo y sigue abierto; lo único que cambia es que ahora la consulta es posible.
 - **`source` deja de estar en la respuesta, y el front todavía muestra `'Internal Server Error'`.** El riesgo del spec 14 sobre `readApiErrorMessage` sigue tal cual: el centinela le llega al usuario. Antes, al menos, `source` se veía en la pestaña Network; ahora para diagnosticar hay que tener acceso al log del server. Para desarrollo local eso es `LOG_FORMAT=pretty` y mirar la consola, que es lo mismo de antes; para producción hace falta acceso al recolector.
 - **`LogMeta` es `Record<string, unknown>`**, así que nada impide que alguien loguee un objeto entero —un `req.body`, un user— y meta datos sensibles en el log. La garantía es de criterio, no del tipo. Si el log pasa a persistirse o a salir del server, esto necesita redacción explícita.
