@@ -14,8 +14,8 @@ export class FileRouter {
         router.post( 
             '/upload/single/:folder/:id_entity',
             [ 
-                fileMiddleware.containFiles,
                 authMiddleware.validateJWT,
+                fileMiddleware.containFiles,
             ],
             fileController.uploadFile
         );

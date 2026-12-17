@@ -10,7 +10,7 @@ import { ModuleController } from "./module/module.controller";
 import { AuthMiddleware, FileMiddleware, PaymentMiddleware } from "./middlewares";
 import { MailerService , Encrypter , FileStorage , PaymentService, TokenManager , UnitOfWork, LoggerPlugin } from "../domain/services";
 import { MongooseUnitOfWork } from "../data/mongoose-unit-of-work";
-import { BcryptAdapter , CloudinaryAdapter , EmailSenderAdapter , JwtAdapter } from "../config/adapters";
+import { BcryptAdapter , CloudinaryAdapter , EmailSenderAdapter , JwtAdapter , WinstonAdapter } from "../config/adapters";
 import { AuthRepository, CategoryRepository, CourseRepository, EnrollmentRepository, FileRepository , LessonRepository, ModuleRepository } from "../domain/repository";
 import { AuthRepositoryImpl, CategoryRepositoryImpl, CourseRepositoryImpl, EnrollmentRepositoryImpl, FileRepositoryImpl, LessonRepositoryImpl, ModuleRepositoryImpl } from "../infraestructure/repositories";
 import { AuthDatasourceImpl, CategoryDataSourceImpl, CourseDatasourceImpl, EnrollmentDatasourceImpl, FileDatasourceImpl, LessonDatasourceImpl, ModuleDatasourceImpl } from "../infraestructure/datasources";
@@ -33,7 +33,6 @@ import { LessonCommentRepositoryImpl } from "../infraestructure/repositories/les
 import { LessonCommentDatasourceImpl } from "../infraestructure/datasources/lesson-comment-datasource-impl";
 import { LessonCommentController } from "./lesson-comment/lesson-comment-controller";
 import { LessonAccessPolicy } from "../domain/policies/lesson-access-policy";
-import { WinstonAdapter } from "../config/adapters/winston.adapter";
 import { HandlerResponses } from "./helpers/handler-responses";
 
 
@@ -89,7 +88,7 @@ export class DependencyContainer {
     
 
     private constructor( ) {
-        this.logger = WinstonAdapter.createInstance( envs.LOG_LEVEL , envs.LOG_FORMAT )
+        this.logger = WinstonAdapter.createInstance( envs.LOG_LEVEL , envs.LOG_FORMAT );
         this.responses = new HandlerResponses(this.logger);
 
         this.mailerService = new EmailSenderAdapter(
@@ -108,35 +107,35 @@ export class DependencyContainer {
         this.googleAuthClient = new GoogleAdapter( envs.GOOGLE_AUTH_CLIENT_ID );
 
         this.authRepository       = new AuthRepositoryImpl( new AuthDatasourceImpl() );
-        this.categoryRepository   = new CategoryRepositoryImpl( new CategoryDataSourceImpl() );
-        this.courseRepository     = new CourseRepositoryImpl( new CourseDatasourceImpl() );
-        this.enrollmentRepository = new EnrollmentRepositoryImpl( new EnrollmentDatasourceImpl() );
+        this.categoryRepository   = new CategoryRepositoryImpl( new CategoryDataSourceImpl() , this.logger );
+        this.courseRepository     = new CourseRepositoryImpl( new CourseDatasourceImpl() , this.logger );
+        this.enrollmentRepository = new EnrollmentRepositoryImpl( new EnrollmentDatasourceImpl() , this.logger );
         this.fileRepository       = new FileRepositoryImpl( new FileDatasourceImpl( this.fileStorage ) );
         this.lessonRepository     = new LessonRepositoryImpl( new LessonDatasourceImpl() );
         this.lessonCommentRepository = new LessonCommentRepositoryImpl( new LessonCommentDatasourceImpl() );
-        this.moduleRepository     = new ModuleRepositoryImpl( new ModuleDatasourceImpl() );
+        this.moduleRepository     = new ModuleRepositoryImpl( new ModuleDatasourceImpl() , this.logger );
         this.paymentRepository    = new PaymentRepositoryImpl( new PaymentDataSourceImpl( this.paymentService ) );
         this.orderRepository      = new OrderRepositoryImpl( new OrderDataSourceImpl( this.paymentService ) );
         this.singleUseTokenRepository = new SingleUseTokenRepositoryImpl( new SingleUseTokenDatasourceImpl() );
 
         this.lessonAccessPolicy   = new LessonAccessPolicy( this.lessonRepository , this.courseRepository , this.enrollmentRepository );
 
-        this.authMiddleware       = new AuthMiddleware( this.tokenManager , this.authRepository);
-        this.fileMiddleware       = new FileMiddleware();
-        this.paymentMiddleware    = new PaymentMiddleware();
+        this.authMiddleware       = new AuthMiddleware( this.tokenManager , this.authRepository , this.responses );
+        this.fileMiddleware       = new FileMiddleware( this.responses );
+        this.paymentMiddleware    = new PaymentMiddleware( this.responses );
         
 
-        this.authController       = new AuthController( this.authRepository, this.encrypter , this.tokenManager , this.googleAuthClient , this.mailerService , this.singleUseTokenRepository );
-        this.categoryController   = new CategoryController( this.categoryRepository );
-        this.courseController     = new CourseController( this.courseRepository , this.categoryRepository , this.moduleRepository , this.enrollmentRepository );
-        this.emailController      = new EmailController( this.authRepository , this.mailerService , this.tokenManager , this.singleUseTokenRepository );
-        this.enrollmentController = new EnrollmentController( this.enrollmentRepository , this.authRepository , this.courseRepository , this.lessonRepository , this.moduleRepository , this.unitOfWork );
-        this.fileController       = new FileController( this.fileRepository , this.courseRepository , this.lessonRepository , this.authRepository);
-        this.lessonController     = new LessonController( this.lessonRepository , this.moduleRepository , this.courseRepository , this.enrollmentRepository , this.unitOfWork , this.lessonCommentRepository );
-        this.lessonCommentController = new LessonCommentController( this.lessonCommentRepository , this.courseRepository , this.lessonAccessPolicy , this.unitOfWork );
-        this.moduleController     = new ModuleController( this.moduleRepository , this.courseRepository );
-        this.paymentController    = new PaymentController( this.paymentRepository , this.courseRepository );
-        this.orderController      = new OrderController( this.orderRepository , this.paymentRepository , this.courseRepository , this.enrollmentRepository, this.authRepository );
+        this.authController       = new AuthController( this.authRepository, this.encrypter , this.tokenManager , this.googleAuthClient , this.mailerService , this.singleUseTokenRepository , this.responses );
+        this.categoryController   = new CategoryController( this.categoryRepository , this.responses );
+        this.courseController     = new CourseController( this.courseRepository , this.categoryRepository , this.moduleRepository , this.enrollmentRepository , this.responses );
+        this.emailController      = new EmailController( this.authRepository , this.mailerService , this.tokenManager , this.singleUseTokenRepository , this.responses );
+        this.enrollmentController = new EnrollmentController( this.enrollmentRepository , this.authRepository , this.courseRepository , this.lessonRepository , this.moduleRepository , this.unitOfWork , this.responses );
+        this.fileController       = new FileController( this.fileRepository , this.courseRepository , this.lessonRepository , this.authRepository , this.responses );
+        this.lessonController     = new LessonController( this.lessonRepository , this.moduleRepository , this.courseRepository , this.enrollmentRepository , this.unitOfWork , this.lessonCommentRepository , this.responses );
+        this.lessonCommentController = new LessonCommentController( this.lessonCommentRepository , this.courseRepository , this.lessonAccessPolicy , this.unitOfWork , this.responses );
+        this.moduleController     = new ModuleController( this.moduleRepository , this.courseRepository , this.responses );
+        this.paymentController    = new PaymentController( this.paymentRepository , this.courseRepository , this.responses );
+        this.orderController      = new OrderController( this.orderRepository , this.paymentRepository , this.courseRepository , this.enrollmentRepository, this.authRepository , this.responses );
     }
 
     public static getInstance() : DependencyContainer {

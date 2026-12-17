@@ -3,19 +3,21 @@ import { CreateCategoryDto } from "../../domain/dtos/category/create-category-dt
 import { CategoryEntity } from "../../domain/entities/category.entity";
 import { CategoryRepository } from "../../domain/repository/category-repository";
 import { mapSkippingInvalid } from "../helpers/map-skipping-invalid";
+import { LoggerPlugin } from "../../domain/services";
 
 
 export class CategoryRepositoryImpl implements CategoryRepository {
 
-    constructor ( 
+    constructor (
         private readonly categoryDatasource : CategoryDatasource,
+        private readonly logger : LoggerPlugin,
     ) { }
 
     async findAllCategories() : Promise<CategoryEntity[]> {
         try{
             const categories = await this.categoryDatasource.findAllCategories();
             
-            return mapSkippingInvalid( categories , CategoryEntity.fromObject , 'findAllCategories' );
+            return mapSkippingInvalid( categories , CategoryEntity.fromObject , 'findAllCategories' , this.logger );
         }
         catch( error ){
             throw error;

@@ -22,6 +22,7 @@ export class OrderController {
         private readonly courseRepository : CourseRepository,
         private readonly enrollmentRepository : EnrollmentRepository,
         private readonly authRepository  : AuthRepository,
+        private readonly responses : HandlerResponses,
     ) { }
 
     public webhookHandler = ( req : Request , res : Response ) => {
@@ -34,30 +35,30 @@ export class OrderController {
                 .catch( error => console.log(error) );
         }
 
-        return HandlerResponses.handleSuccess( res , 'Se recibio la notificación correctamente', 200);
+        return this.responses.handleSuccess( res , 'Se recibio la notificación correctamente', 200);
     }
 
     public createOrder = ( req : AuthenticatedRequest , res : Response ) => {
         const { user } = req;
-        if( !user ) return HandlerResponses.handleError( CustomError.unauthorized('No hay usuario en la petición.') , res );
+        if( !user ) return this.responses.handleError( CustomError.unauthorized('No hay usuario en la petición.') , res );
 
         const [ error , orderRequestDto ] = OrderRequestAdapterDto.create( req.body );
-        if( error ) return HandlerResponses.handleError( CustomError.badRequest(error) , res );
+        if( error ) return this.responses.handleError( CustomError.badRequest(error) , res );
 
         new CreateOrder( this.orderRepository , this.paymentRepository , this.courseRepository, this.enrollmentRepository, this.authRepository )
             .execute( orderRequestDto! , user )
-            .then( orderResult => HandlerResponses.handleSuccess( res , orderResult , 201 ))
-            .catch( error => HandlerResponses.handleError( error , res ));
+            .then( orderResult => this.responses.handleSuccess( res , orderResult , 201 ))
+            .catch( error => this.responses.handleError( error , res ));
     }
 
     public findOrderById = ( req : Request , res : Response ) => {
-        if( typeof req.params.id !== 'string' || !req.params.id ) return HandlerResponses.handleError( CustomError.badRequest('Debes indicar un id valido.') , res );
+        if( typeof req.params.id !== 'string' || !req.params.id ) return this.responses.handleError( CustomError.badRequest('Debes indicar un id valido.') , res );
         const { id } = req.params;
 
         new FindOrderById( this.orderRepository )
             .execute( id )
-            .then( orderResult => HandlerResponses.handleSuccess( res , orderResult , 200 ))
-            .catch( error => HandlerResponses.handleError( error , res ));
+            .then( orderResult => this.responses.handleSuccess( res , orderResult , 200 ))
+            .catch( error => this.responses.handleError( error , res ));
     }
 
 };

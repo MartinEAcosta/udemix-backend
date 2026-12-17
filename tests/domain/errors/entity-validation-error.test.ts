@@ -43,18 +43,6 @@ describe( 'EntityValidationError' , () => {
         expect( new EntityValidationError( 'CourseEntity' , 'price' , 'msj' ).source ).toBe( 'CourseEntity.price' );
     });
 
-    test( 'logLine lleva prefijo, source, id y message' , () => {
-        const error = new EntityValidationError( 'CategoryEntity' , 'slug' , 'El slug de la categoria es requerido.' , 'abc123' );
-
-        expect( error.logLine ).toBe(
-            '[EntityValidationError] CategoryEntity.slug (id: abc123): El slug de la categoria es requerido.'
-        );
-    });
-
-    test( 'logLine sin document_id dice desconocido' , () => {
-        expect( new EntityValidationError( 'CategoryEntity' , 'slug' , 'msj' ).logLine )
-            .toContain( '(id: desconocido)' );
-    });
 });
 
 

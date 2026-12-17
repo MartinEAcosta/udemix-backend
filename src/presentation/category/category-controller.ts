@@ -13,6 +13,7 @@ export class CategoryController {
 
     constructor( 
         private readonly categoryRepository : CategoryRepository,
+        private readonly responses : HandlerResponses,
     ) { }
 
  
@@ -20,22 +21,22 @@ export class CategoryController {
 
         new FindAllCategories( this.categoryRepository )
             .execute()
-                .then( course => HandlerResponses.handleSuccess( res, course, 200 ) )
-                .catch( error => HandlerResponses.handleError( error , res ) );
+                .then( course => this.responses.handleSuccess( res, course, 200 ) )
+                .catch( error => this.responses.handleError( error , res ) );
     }
 
     public deleteCategory = ( req : Request , res : Response ) => {
 
         if( typeof req.params.id !== 'string' || !req.params.id ) {
-            return HandlerResponses.handleError( CustomError.badRequest('Debes indicar un id valido.') , res );
+            return this.responses.handleError( CustomError.badRequest('Debes indicar un id valido.') , res );
         }
          
         const { id } = req.params;
 
         new DeleteCategory( this.categoryRepository )
             .execute( id )
-                .then( course => HandlerResponses.handleSuccess( res, course, 200 ) )
-                .catch( error => HandlerResponses.handleError( error , res ) );
+                .then( course => this.responses.handleSuccess( res, course, 200 ) )
+                .catch( error => this.responses.handleError( error , res ) );
 
     }
 
@@ -44,11 +45,11 @@ export class CategoryController {
         const { name , slug } = req.body;
 
         const [ error , categoryRequestDto ] = CreateCategoryDto.create( { name , slug } );
-        if( error ) return HandlerResponses.handleError( CustomError.badRequest(error) , res );
+        if( error ) return this.responses.handleError( CustomError.badRequest(error) , res );
 
         new CreateCategory( this.categoryRepository )
             .execute( categoryRequestDto! )
-                .then( course => HandlerResponses.handleSuccess( res, course, 201 ) )
-                .catch( error => HandlerResponses.handleError( error , res ) );
+                .then( course => this.responses.handleSuccess( res, course, 201 ) )
+                .catch( error => this.responses.handleError( error , res ) );
     }
 }

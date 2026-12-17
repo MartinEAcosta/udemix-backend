@@ -6,12 +6,14 @@ import { EnrollmentDetailedResponseDTO } from "../../domain/dtos/enrollment/enro
 import { UpdateEnrollmentDto } from "../../domain/dtos/enrollment/update-enrollment.dto";
 import { TransactionSession } from "../../domain/services/UnitOfWork";
 import { mapSkippingInvalid } from "../helpers/map-skipping-invalid";
+import { LoggerPlugin } from "../../domain/services";
 
 
 export class EnrollmentRepositoryImpl implements EnrollmentRepository {
 
     constructor (
-        private readonly enrollmentDatasource : EnrollmentDatasource
+        private readonly enrollmentDatasource : EnrollmentDatasource,
+        private readonly logger : LoggerPlugin,
     ){ }
 
     async findAllEnrollments( ) : Promise<EnrollmentEntity[]> {
@@ -19,7 +21,7 @@ export class EnrollmentRepositoryImpl implements EnrollmentRepository {
 
             const enrollments = await this.enrollmentDatasource.findAllEnrollments();
 
-            return mapSkippingInvalid( enrollments , EnrollmentEntity.fromObject , 'findAllEnrollments' );
+            return mapSkippingInvalid( enrollments , EnrollmentEntity.fromObject , 'findAllEnrollments' , this.logger );
         }
         catch( error ){
             throw error;

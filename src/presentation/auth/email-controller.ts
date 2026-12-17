@@ -17,22 +17,23 @@ export class EmailController {
         private readonly mailerService : MailerService,
         private readonly tokenManager   : TokenManager,
         private readonly singleUseTokenRepository : SingleUseTokenRepository,
+        private readonly responses : HandlerResponses,
     ) {}
 
     public sendValidationEmail = ( req : AuthenticatedRequest , res : Response ) => {
 
         const email = req.user?.email;
-        if( !email ) return HandlerResponses.handleError( CustomError.unauthorized('Necesitas estar autenticado para validar tu email.') , res );
+        if( !email ) return this.responses.handleError( CustomError.unauthorized('Necesitas estar autenticado para validar tu email.') , res );
 
         new SendEmailValidationLink( this.authRepository, this.mailerService , this.tokenManager , this.singleUseTokenRepository )
             .execute( email )
-            .then( emailResponse => HandlerResponses.handleSuccess( res , { send : emailResponse } , 200 ) )
-            .catch( error => HandlerResponses.handleError(error,res) );
+            .then( emailResponse => this.responses.handleSuccess( res , { send : emailResponse } , 200 ) )
+            .catch( error => this.responses.handleError(error,res) );
     }
 
     public validateEmail = ( req : AuthenticatedRequest , res : Response ) => {
         if (typeof req.params.token !== 'string' || !req.params.token) {
-            return HandlerResponses.handleError(
+            return this.responses.handleError(
                 CustomError.badRequest('Token inválido'), res
             );
         }
@@ -40,8 +41,8 @@ export class EmailController {
 
         new ValidateEmail( this.authRepository , this.tokenManager , this.singleUseTokenRepository )
             .execute( token )
-            .then( response => HandlerResponses.handleSuccess( res , { verified : response } , 200 ) )
-            .catch( error => HandlerResponses.handleError(error,res) );
+            .then( response => this.responses.handleSuccess( res , { verified : response } , 200 ) )
+            .catch( error => this.responses.handleError(error,res) );
     }
 
 }

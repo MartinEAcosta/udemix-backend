@@ -8,11 +8,13 @@ import { UpdateCourseDto } from '../../domain/dtos/course/update-course.dto';
 import { SetCourseThumbnailDto } from '../../domain/dtos/course/set-course-thumbnail.dto';
 import { PaginatedResult, PaginationDto } from '../../domain/dtos/shared/pagination.dto';
 import { mapSkippingInvalid } from '../helpers/map-skipping-invalid';
+import { LoggerPlugin } from '../../domain/services';
 
 export class CourseRepositoryImpl implements CourseRepository{
 
-    constructor( 
-        private readonly courseDatasource : CourseDatasource, 
+    constructor(
+        private readonly courseDatasource : CourseDatasource,
+        private readonly logger : LoggerPlugin,
     ){ }
     
     async findAllCourses( filter : CourseFilterDto , pagination : PaginationDto ) : Promise<PaginatedResult<CourseEntity[]>> {
@@ -23,7 +25,7 @@ export class CourseRepositoryImpl implements CourseRepository{
             // punto arriba de los items si se descartó alguno. Es a propósito: es el
             // total real de la query, y la paginación se calcula con él.
             return {
-                items : mapSkippingInvalid( items , CourseEntity.fromObject , 'findAllCourses' ),
+                items : mapSkippingInvalid( items , CourseEntity.fromObject , 'findAllCourses' , this.logger ),
                 total,
             }
         }

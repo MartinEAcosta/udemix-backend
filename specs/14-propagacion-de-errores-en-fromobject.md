@@ -1,8 +1,13 @@
 # SPEC 14 — Propagación de errores de `fromObject`: error tipado, origen en la respuesta y listas tolerantes
 
-> **Status:** Aprobado
+> **Status:** Aprobado — con la clave `source` **superada por el [SPEC 15](./15-logger-estructurado.md)**
 > **Depende de:** —
 > **Fecha:** 2026-12-12
+>
+> **Nota (2026-12-15):** el spec 15 saca `source` del body del 500 y borra `logLine`. Todo
+> lo demás de este spec sigue vigente tal cual: `EntityValidationError`, los 42 throws
+> tipados, la regla de descartar vs fallar fuerte y los 7 call sites. Las secciones
+> afectadas están marcadas abajo; el criterio original se conserva, no se borra.
 > **Objetivo:** Que una invariante de entidad que falla al hidratar un documento persistido lance un error tipado con stack, deje en el log la entidad, el campo y el `_id`, y devuelva en el 500 de qué entidad y campo salió — sin filtrar datos de la base.
 
 ## Por qué existe este spec
@@ -88,6 +93,9 @@ export class EntityValidationError extends Error {
 }
 ```
 
+> **Superado por el spec 15:** `logLine` ya no existe. El prefijo de texto greppable lo
+> reemplaza el campo `source` del log estructurado, que los dos caminos emiten igual.
+
 `logLine` vive en la clase y no en cada llamador porque el error se loguea desde **dos** caminos que nunca se cruzan: `handleError`, cuando llega al borde HTTP, y `mapSkippingInvalid`, cuando el item se descarta y por lo tanto nunca llega. Con el formato escrito en los dos lados, un `grep` por el prefijo encontraría sólo la mitad de los casos.
 
 `tsconfig.json` tiene `"target": "es2016"`, así que las clases se emiten nativas y `instanceof` funciona sobre una subclase de `Error` sin el ritual de `Object.setPrototypeOf`.
@@ -124,6 +132,12 @@ El `field` sale del `if`, uno a uno. Los que no son un chequeo de presencia dire
 | `TeacherRequestEntity` | 80 | `status` | fuera del enum |
 
 ## `handleError`
+
+> **Superado por el spec 15.** Lo que sigue es el diseño aprobado en su momento; la forma
+> vigente está en el spec 15. Dos cambios: `handleError` es un método de instancia que
+> recibe un `LoggerPlugin`, y el body del 500 de `EntityValidationError` **no lleva
+> `source`** — es el mismo 500 genérico que cualquier otro error, y la entidad, el campo
+> y el `_id` van sólo al log.
 
 ```ts
 static handleError = ( error : unknown , res : Response ) => {
@@ -165,11 +179,11 @@ Body del 500 de una entidad:
 
 Tres propiedades que el diseño garantiza:
 
-- **`error` no cambia.** Sigue siendo el centinela `'Internal Server Error'`, así que el `readApiErrorMessage` del front sigue funcionando exactamente igual: lee `body.error` y nunca ve `source`. Cero cambios obligatorios en el front.
-- **`source` es un nombre de clase y un nombre de campo del esquema, no un dato.** No hay `_id`, no hay valores, no hay mensaje. El `_id` y el `message` existen en la excepción y van **sólo** al log.
-- **Cualquier otro error responde sin la clave `source`.** Un `TypeError`, un fallo de validación de Mongoose o un error de Cloudinary caen en la tercera rama y no filtran su `message`. Por eso `EntityValidationError` **no** hereda de `CustomError`: si lo hiciera, su mensaje viajaría por la primera rama.
+- **`error` no cambia.** Sigue siendo el centinela `'Internal Server Error'`, así que el `readApiErrorMessage` del front sigue funcionando exactamente igual: lee `body.error` y nunca ve `source`. Cero cambios obligatorios en el front. *(Sigue vigente: el sobre nunca cambió.)*
+- ~~**`source` es un nombre de clase y un nombre de campo del esquema, no un dato.**~~ **Superado por el spec 15:** `source` dejó de viajar. Con el log estructurado el origen de la falla se consulta por campo, y el nombre de la clase y del campo ya no salen del server.
+- **Cualquier otro error responde sin la clave `source`.** *(Hoy es más fuerte: **ningún** error la lleva, así que el 500 de un documento roto y el de un `TypeError` son idénticos desde afuera.)* Un `TypeError`, un fallo de validación de Mongoose o un error de Cloudinary caen en la tercera rama y no filtran su `message`. Por eso `EntityValidationError` **no** hereda de `CustomError`: si lo hiciera, su mensaje viajaría por la primera rama.
 
-El cambio de `console.log` a `console.error` es para que estos errores salgan por stderr, que es donde un recolector de logs busca fallos.
+El cambio de `console.log` a `console.error` es para que estos errores salgan por stderr, que es donde un recolector de logs busca fallos. *(El spec 15 lo continúa: winston con `stderrLevels : ['error']`.)*
 
 ## Descartar vs fallar fuerte
 
@@ -199,7 +213,7 @@ Los tres sitios que fallan llevan un comentario que dice por qué, para que nadi
 
 A diferencia de las entidades, acá `_id` **se conserva** como segunda opción: el helper es genérico, recibe `TSource[]` sin saber de dónde viene, y no puede afirmar lo que sí se puede afirmar de un `fromObject`.
 
-Además el `catch` se parte en dos, para que el item descartado también deje la línea con prefijo:
+Además el `catch` se parte en dos, para que el item descartado también deje la línea con prefijo *(spec 15: sigue partido en dos, pero loguea por `LoggerPlugin` con el `context` como campo en vez de `console.error` con el prefijo concatenado)*:
 
 ```ts
 if( error instanceof EntityValidationError ){
@@ -256,9 +270,9 @@ Cada paso deja el sistema compilando.
 
 - No queda ningún `throw '<string>'` ni `throw "<string>"` en `src/domain/entities/`: `grep -rn "throw '" src/domain/entities/` devuelve 0 líneas.
 - Toda invariante de `fromObject` que falla produce un `error instanceof Error` **y** `error instanceof EntityValidationError`, con `stack` definido y `message` igual al string que lanzaba antes.
-- `GET` de un documento inconsistente responde `500 { ok:false, status:500, error:'Internal Server Error', source:'<Entidad>.<campo>' }`.
+- ~~`GET` de un documento inconsistente responde `500 { … , source:'<Entidad>.<campo>' }`.~~ **Spec 15:** responde `500 { ok:false, status:500, error:'Internal Server Error' }`, sin `source`.
 - Ese mismo 500 **no** contiene el `_id` del documento, ni el `message` de la invariante, ni stack.
-- El log de ese caso contiene la entidad, el campo, el `_id` del documento y el stack, en una sola línea identificable por el prefijo `[EntityValidationError]`.
+- ~~El log de ese caso … en una sola línea identificable por el prefijo `[EntityValidationError]`.~~ **Spec 15:** el log de ese caso lleva el `message` de la invariante y los campos `source`, `document_id` y `stack`.
 - Un `CustomError` sigue respondiendo su `statusCode` y su `message` reales, **sin** clave `source`.
 - Un `TypeError` o un error de Mongoose responde el 500 genérico **sin** `source` y sin su `message`.
 - El `readApiErrorMessage` del front sigue leyendo `body.error` sin cambios y no se rompe con la clave nueva.
@@ -269,7 +283,7 @@ Cada paso deja el sistema compilando.
 
 ## Decisiones
 
-- **`source` siempre, `detail` y `document_id` nunca, sin rama por ambiente** (decidido por Martin, que eligió esta forma exacta del body): `source` es el nombre de una clase y de un campo del esquema, no un dato de nadie — y los mensajes de `CustomError` ya nombran campos igual. Descartado el modo dev con `NODE_ENV` (el patrón de Rails/Django/Spring): cuesta una env var nueva en `envs.ts` y, sobre todo, hace que el 500 de producción se comporte distinto al que probaste, que es justo donde más lo necesitás. Con una sola rama, lo que ves en dev es lo que pasa en prod.
+- ~~**`source` siempre, `detail` y `document_id` nunca, sin rama por ambiente**~~ — **superada por el spec 15, que saca `source` también** (decidido por Martin). El argumento original era que sin `source` en el body había que ir al log del servidor y el log no alcanzaba; con el logger estructurado alcanza, así que la contrapartida de exponer el mapa parcial del modelo de datos desapareció. Lo que **no** cambió es la parte de "sin rama por ambiente": se mantiene, y con más razón. El criterio original, que se conserva acá porque el historial es el valor de este archivo: `source` es el nombre de una clase y de un campo del esquema, no un dato de nadie — y los mensajes de `CustomError` ya nombran campos igual. Descartado el modo dev con `NODE_ENV` (el patrón de Rails/Django/Spring): cuesta una env var nueva en `envs.ts` y, sobre todo, hace que el 500 de producción se comporte distinto al que probaste, que es justo donde más lo necesitás. Con una sola rama, lo que ves en dev es lo que pasa en prod.
 - **`EntityValidationError` no hereda de `CustomError`**: si heredara, caería en la primera rama de `handleError` y su `message` viajaría al cliente. La herencia está al servicio de la decisión de exposición, no al revés.
 - **Clase propia en vez de `Error` plano**: `handleError` necesita un `instanceof` para saber que puede agregar `source` sin filtrar nada. Con `Error` plano habría que parsear el `message` (frágil) o mandar el `message` de **cualquier** `Error`, y ahí un fallo de Mongoose o de Cloudinary puede filtrar un connection string o un token en el texto de la excepción. Martin había preferido primero `new Error( mensaje )` plano; la subclase quedó forzada al pedir el `source` en la respuesta.
 - **Los 42 mensajes se copian literal, no se reescriben**: el valor del spec es la propagación, no el copy. Reescribirlos mezclaría un cambio mecánico y verificable con uno de criterio.
@@ -277,15 +291,15 @@ Cada paso deja el sistema compilando.
 - **Se descarta cuando los items son independientes, se falla cuando componen un total** (decidido por Martin, ya aplicado en el working tree): es la línea entre una respuesta **parcial** y una **incorrecta**. Un `total_lessons` de 9 sobre 10 corre todos los porcentajes de progreso del spec 10 sin que nadie se entere; un 500 se ve.
 - **Los tres sitios que fallan llevan comentario explicando por qué**: sin eso, el próximo que vea cuatro `mapSkippingInvalid` y tres `.map()` los uniforma por simetría y rompe el progreso en silencio.
 - **`total` de `findAllCourses` no se corrige al descartar un item**: es el total de la query y la paginación se calcula con él.
-- **`console.error` en vez de `console.log`**: estos errores van a stderr. No se adopta un logger estructurado acá — es transversal y merece su spec.
+- **`console.error` en vez de `console.log`**: estos errores van a stderr. No se adopta un logger estructurado acá — es transversal y merece su spec. *(Ese spec es el 15, escrito tres días después.)*
 - **Los DTOs quedan afuera**: validan input del cliente y devuelven `CustomError` con 400. Es el problema inverso y no comparte nada con este.
 - **Decidido sin investigación de fuentes.** Se lanzó un agente a buscar las posturas de OWASP (CWE-209), RFC 9457, el gating por ambiente de los frameworks maduros y la discusión de DDD sobre validar al reconstituir desde persistencia. **El agente murió por permisos denegados de WebSearch/WebFetch y no entregó nada**, y se decidió igual, por criterio. Las cuatro decisiones de exposición de este spec no están respaldadas por fuentes; si alguna se contradice con OWASP o con el RFC, revisar antes de ampliar lo que viaja en el body.
 
 ## Riesgos
 
 - **El front le sigue mostrando `'Internal Server Error'` al usuario.** `readApiErrorMessage` devuelve `body.error` cuando es un string no vacío, y el centinela lo es: `'Internal Server Error'.trim().length > 0`. Así que el `??` nunca se dispara y el `fallbackMessage` de cada `apiError( … )` no se usa en la rama 500 — al contrario de lo que dice el comentario de ese archivo ("cada operación aporta el suyo"). Este spec **no** lo arregla: deja el centinela intacto justamente para no tocar el contrato del sobre. El arreglo es del lado del front (filtrar el centinela, o leer `source` para distinguir el caso) y queda pendiente. Es un acoplamiento por string entre los dos repos.
-- `source` expone nombres internos de clases y campos. Es poco, pero es un mapa parcial del modelo de datos, y crece si alguien agrega después un `detail` "sólo por un rato". La decisión de qué viaja está en un solo lugar (`handleError`) para que ese agregado sea una revisión consciente y no un descuido.
-- Los documentos ya inconsistentes de la base no se arreglan acá. Lo que cambia es que ahora se pueden **encontrar**; y en los cuatro listados tolerantes, un documento roto deja de ser visible hacia afuera, así que si nadie lee el log, nadie se entera. Sin un logger centralizado, "leer el log" es mirar la consola del server.
+- ~~`source` expone nombres internos de clases y campos.~~ **Resuelto por el spec 15:** ya no viaja nada. Lo que sigue vigente del párrafo original es el mecanismo: la decisión de qué viaja está en un solo lugar (`handleError`) para que agregar una clave sea una revisión consciente y no un descuido.
+- Los documentos ya inconsistentes de la base no se arreglan acá. Lo que cambia es que ahora se pueden **encontrar**; y en los cuatro listados tolerantes, un documento roto deja de ser visible hacia afuera, así que si nadie lee el log, nadie se entera. ~~Sin un logger centralizado, "leer el log" es mirar la consola del server.~~ *(Spec 15: ya hay logger centralizado, pero sigue sin haber alertas: el log es consultable, no vigilado.)*
 - `document_id` es `unknown` a propósito (puede ser un `ObjectId`, un string o nada). Se interpola en el log, nunca se compara ni se serializa al cliente.
 - Las entidades pasan a importar de `domain/errors/`, que es dentro del mismo dominio: no rompe la regla de capas. Pero `fromObject` deja de ser una función sin dependencias, y los tests de entidades ahora importan la clase de error.
 - 42 ediciones mecánicas en 11 archivos: el riesgo real es un `field` mal copiado, que no lo detecta `tsc` (los tres primeros argumentos son `string`). Por eso el test por entidad verifica `entity` y `field`, no sólo el tipo.
